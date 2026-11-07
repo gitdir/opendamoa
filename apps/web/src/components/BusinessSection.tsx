@@ -1,0 +1,3 @@
+import type { Business } from '../data/businesses';
+import { BusinessCard } from './BusinessCard';
+export function BusinessSection({ title, businesses, viewAllHref }: { title: string; businesses: Business[]; viewAllHref?: string }) { return <section className="business-section" aria-label={title}><div className="business-section-header"><h2 className="business-section-title">{title}</h2>{viewAllHref ? <a href={viewAllHref} className="business-view-all">전체보기 ›</a> : <span className="business-view-all">전체보기 ›</span>}</div>{businesses.length ? <div className="business-grid">{businesses.map(business => <BusinessCard key={business.id} business={business} />)}</div> : <p className="results-empty">등록된 업체가 없습니다.</p>}</section>; }

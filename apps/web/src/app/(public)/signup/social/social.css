@@ -1,0 +1,11 @@
+.social-signup-provider { margin: 0 0 24px; padding: 11px 14px; border-radius: 8px; color: #0c1c4d; font-size: var(--font-signup-agreement); font-weight: 700; text-align: center; }
+.social-signup-provider-kakao { background: #fff7b5; }
+.social-signup-provider-naver { background: #e5f8ed; color: #086b34; }
+.social-signup-link { margin-top: 23px; color: #52627d; font-size: var(--font-signup-login-link); text-align: center; }
+.social-signup-link button { margin-top: 8px; color: #f20b35; font-weight: 700; }
+.social-signup-link-flow { color: #344968; font-size: var(--font-signup-agreement); }
+.social-signup-link-flow > p { margin-bottom: 10px; }
+.social-signup-link-flow .member-login-submit { margin-top: 18px; }
+.social-signup-back { display: block; margin: 20px auto 0; color: #52627d; text-decoration: underline; }
+.social-signup-pending { padding: 28px; color: #344968; text-align: center; }
+.social-signup-pending a { display: inline-block; margin-top: 12px; color: #f20b35; font-weight: 700; }

@@ -1,0 +1,9 @@
+.signup-email-verification { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.signup-email-label { color:#0c1c4d; font-size:14px; font-weight:700; }
+.signup-email-row { display:flex; align-items:center; gap:10px; min-width:0; }
+.signup-email-row input { flex:1; min-width:0; height:50px; padding:0 14px; border:1px solid #d4deeb; border-radius:8px; background:#fff; color:#0c1c4d; font-size:14px; }
+.signup-email-row input:focus-visible,.signup-email-row button:focus-visible { outline:2px solid #6888bd; outline-offset:2px; }
+.signup-email-row button { flex:none; min-height:48px; padding:0 12px; border:1px solid #8398b8; border-radius:8px; background:#fff; color:#0c1c4d; font-size:13px; font-weight:700; cursor:pointer; }
+.signup-email-row button:disabled { opacity:.55; cursor:not-allowed; }
+.signup-email-timer,.signup-email-message { margin:0; color:#52698b; font-size:12px; line-height:1.5; }
+@media (max-width:400px) { .signup-email-row { align-items:stretch; flex-direction:column; } .signup-email-row button { width:100%; } }

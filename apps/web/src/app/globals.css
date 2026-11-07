@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "./layout.css";
+@import "./home.css";
+@import "./match.css";
+@import "./search.css";
+@import "./business-detail.css";
+
+/* 실제 조작 가능한 요소의 커서 */
+a[href],
+button:not(:disabled),
+select:not(:disabled),
+input:is([type="checkbox"], [type="radio"]):not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+[role="link"]:not([aria-disabled="true"]),
+.is-clickable:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled,
+input:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+:root {
+  /* 헤더 글자 크기 */
+  --font-header-logo: 24px;
+  --font-header-nav: 15px;
+  --font-header-auth: 14px;
+  --font-header-register: 14px;
+  --font-header-menu-toggle: 24px;
+  --font-header-mobile-nav: 14px;
+  --font-header-mobile-auth: 14px;
+  --font-header-mobile-register: 14px;
+
+  /* 검색 모달과 결과 글자 크기 */
+  --font-search-modal-title: 22px;
+  --font-search-close: 28px;
+  --font-search-input: 14px;
+  --font-search-submit: 14px;
+  --font-search-error: 12px;
+  --font-search-results-title: 24px;
+  --font-search-results-summary: 14px;
+
+  /* 공용 회원 로그인 글자 크기 */
+  --font-login-title: 28px;
+  --font-login-description: 15px;
+  --font-login-label: 15px;
+  --font-login-input: 15px;
+  --font-login-options: 13px;
+  --font-login-button: 16px;
+  --font-login-notice: 13px;
+
+  /* 공용 회원가입 글자 크기 */
+  --font-signup-check: 14px;
+  --font-signup-agreement: 14px;
+  --font-signup-note: 12px;
+  --font-signup-login-link: 14px;
+
+  /* 메인 배너 글자 크기 */
+  --font-hero-title: 24px;
+  --font-hero-subtitle: 14px;
+  --font-hero-promo-intro: 16px;
+  --font-hero-promo-title: 18px;
+  --font-hero-promo-description: 12px;
+
+  /* 홈 섹션 글자 크기 */
+  --font-section-title: 18px;
+  --font-section-view-all: 12px;
+
+  /* 맞춤 업체 검색 글자 크기 */
+  --font-match-title: 20px;
+  --font-match-subtitle: 14px;
+  --font-match-label: 15px;
+  --font-match-value: 13px;
+  --font-match-cta: 15px;
+
+  /* 업체 카드 글자 크기 */
+  --font-business-image-placeholder: 12px;
+  --font-business-name: 15px;
+  --font-business-location: 11px;
+  --font-business-service-tag: 10px;
+  --font-business-description: 12px;
+  --font-business-action: 12px;
+
+  /* 간판 목록과 업체 상세 글자 크기 */
+  --font-signs-title: 28px;
+  --font-signs-intro: 14px;
+  --font-signs-filter: 14px;
+  --font-signs-secondary-nav: 15px;
+  --font-signs-count: 14px;
+  --font-business-detail-title: 30px;
+  --font-business-detail-section: 20px;
+  --font-business-detail-body: 15px;
+  --font-business-detail-meta: 14px;
+  --font-business-portfolio-title: 17px;
+
+  /* 푸터 글자 크기 */
+  --font-footer-body: 14px;
+  --font-footer-brand: 18px;
+  --font-footer-tagline: 12px;
+  --font-footer-nav: 13px;
+  --font-footer-contact: 13px;
+  --font-footer-policy: 12px;
+  --font-footer-stats: 12px;
+  --font-footer-business: 11px;
+  --font-footer-copyright: 11px;
+
+  /* 관리자 화면 글자 크기 */
+  --font-admin-title: 26px;
+  --font-admin-section: 20px;
+  --font-admin-label: 14px;
+  --font-admin-value: 14px;
+}
+
+@media (min-width: 640px) {
+  :root { --font-hero-title: 30px; --font-hero-subtitle: 16px; }
+}
+
+@media (min-width: 1280px) {
+  :root { --font-hero-title: 34px; }
+}

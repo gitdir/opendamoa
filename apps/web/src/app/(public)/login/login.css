@@ -1,0 +1,44 @@
+/* 공용 회원 로그인 */
+.member-login-page { --font-login-social-divider:13px; --font-login-social-button:16px; --font-login-social-status:11px; position:relative; display:flex; min-height:calc(100vh - 58px); align-items:center; justify-content:center; isolation:isolate; padding:72px 16px; }
+.member-login-page::before { content:""; position:absolute; z-index:-1; top:0; bottom:0; left:50%; width:100vw; transform:translateX(-50%); background:radial-gradient(ellipse 580px 360px at 100% 100%,rgba(214,230,255,.62),transparent 76%),linear-gradient(135deg,#f8faff,#f3f7ff 56%,#f9fbff); }
+.member-login-page::after { content:""; position:absolute; z-index:-1; top:0; left:calc(50% - 50vw); width:190px; height:155px; border-radius:0 0 100% 0; background:linear-gradient(135deg,rgba(255,235,242,.68),rgba(247,221,234,.48)); pointer-events:none; }
+.member-login-card { width:100%; max-width:520px; padding:36px 34px 32px; border-radius:20px; background:#fff; box-shadow:0 14px 38px rgba(15,35,75,.10); }
+.member-login-tabs { display:flex; gap:8px; margin-bottom:24px; padding:4px; border-radius:9px; background:#f1f4f9; }
+.member-login-tabs button { flex:1; min-height:42px; border-radius:7px; color:#61718a; font-size:14px; font-weight:700; }
+.member-login-tabs button.is-active { background:#fff; color:#f20b35; box-shadow:0 1px 5px rgba(15,35,75,.09); }
+.member-login-card h1 { text-align:center; font-size:var(--font-login-title); font-weight:800; line-height:1.25; color:#0c1c4d; }
+.member-login-welcome { margin:14px 0 28px; text-align:center; font-size:var(--font-login-description); line-height:1.7; color:#5c6e8b; }
+.member-login-form { display:flex; flex-direction:column; }
+.member-login-form > label { margin:0 0 8px; font-size:var(--font-login-label); font-weight:700; color:#0c1c4d; }
+.member-login-input { position:relative; display:flex; height:50px; align-items:center; margin-bottom:18px; }
+.member-login-input > svg { position:absolute; left:16px; width:20px; height:20px; pointer-events:none; color:#72819c; }
+.member-login-input input { width:100%; height:100%; min-width:0; padding:0 48px 0 50px; border:1px solid #d4deeb; border-radius:8px; outline:none; background:#fff; font-size:var(--font-login-input); color:#0c1c4d; }
+.member-login-input input::placeholder { color:#8593a9; }
+.member-login-input input:focus { border-color:#6888bd; box-shadow:0 0 0 3px rgba(83,131,205,.12); }
+.member-login-visibility { position:absolute; right:10px; display:flex; width:34px; height:34px; align-items:center; justify-content:center; border-radius:6px; color:#72819c; }
+.member-login-visibility svg { width:20px; height:20px; }
+.member-login-options { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 20px; font-size:var(--font-login-options); color:#0c1c4d; }
+.member-login-save { display:inline-flex; align-items:center; gap:8px; white-space:nowrap; cursor:pointer; }
+.member-login-save input { width:17px; height:17px; margin:0; accent-color:#f20b35; }
+.member-login-recovery { text-align:right; color:#8a98ac; }
+.member-login-error { margin:0 0 14px; font-size:var(--font-login-options); color:#c41e3a; }
+.member-login-submit,.member-login-signup { display:flex; width:100%; height:52px; align-items:center; justify-content:center; border-radius:8px; font-size:var(--font-login-button); font-weight:700; }
+.member-login-submit { background:#f20b35; color:#fff; }
+.member-login-submit:disabled { opacity:.65; }
+.member-login-signup { margin-top:12px; border:1px solid #8398b8; background:#fff; color:#0c1c4d; }
+.member-login-social { margin-top:28px; }
+.member-login-social-divider { display:flex; align-items:center; gap:16px; margin:0 0 22px; color:#65758f; font-size:var(--font-login-social-divider); white-space:nowrap; }
+.member-login-social-divider::before,.member-login-social-divider::after { content:""; flex:1; height:1px; background:#cbd5e3; }
+.member-login-social-button { position:relative; display:flex; width:100%; height:52px; align-items:center; justify-content:center; border-radius:8px; font-size:var(--font-login-social-button); font-weight:700; }
+.member-login-social-button + .member-login-social-button { margin-top:12px; }
+.member-login-social-label { display:inline-flex; align-items:center; gap:10px; }
+.member-login-social-label svg { width:22px; height:22px; }
+.member-login-kakao { background:#fee500; color:#191919; }
+.member-login-naver { background:#03c75a; color:#fff; }
+.member-login-naver-icon { display:inline-flex; width:22px; height:22px; align-items:center; justify-content:center; border-radius:4px; background:#fff; color:#03c75a; font-size:17px; font-weight:900; line-height:1; }
+.member-login-social-status { position:absolute; right:14px; font-size:var(--font-login-social-status); font-weight:600; opacity:.72; }
+.member-login-social-button:disabled { opacity:.82; }
+.member-login-notice { display:flex; min-height:48px; align-items:center; justify-content:center; gap:8px; margin-top:22px; padding:10px 12px; border-radius:8px; background:#eff6ff; text-align:center; font-size:var(--font-login-notice); color:#344f80; }
+.member-login-notice span { font-size:18px; color:#1559c9; }
+@media (max-width:640px) { .member-login-page { min-height:calc(100vh - 64px); padding:40px 0; } .member-login-card { padding:30px 22px 24px; } .member-login-card h1 { font-size:30px; } }
+@media (max-width:400px) { .member-login-options { align-items:flex-start; flex-direction:column; } .member-login-recovery { text-align:left; } }

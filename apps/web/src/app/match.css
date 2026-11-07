@@ -1,0 +1,30 @@
+/* 맞춤 검색: 열 너비는 여기에서 조정 */
+.match-panel { display:grid; min-width:0; gap:16px; margin-top:20px; padding:20px; border:1px solid #dce6f2; border-radius:16px; background:#fff; box-shadow:0 3px 10px rgba(10,36,74,.12); }
+.match-intro { display:flex; min-width:0; align-items:center; gap:20px; }
+.match-icon { width:40px; height:40px; flex-shrink:0; }
+.match-intro-copy { min-width:0; padding-left:20px; border-left:1px solid #d9e3ef; }
+.match-title { font-size:var(--font-match-title); font-weight:700; color:#0c1c4d; }
+.match-subtitle { margin-top:4px; font-size:var(--font-match-subtitle); color:#52698c; }
+.match-desktop-break { display:none; }
+.match-industry,.match-region,.match-open-type,.match-submit { min-width:0; }
+.match-label { font-size:var(--font-match-label); font-weight:600; color:#0c1c4d; }
+.match-field { width:100%; height:40px; margin-top:8px; padding-inline:12px; border:1px solid #d4dfec; border-radius:8px; background:#fff; font-size:var(--font-match-value); color:#0c1c4d; }
+.match-region-fields { display:grid; min-width:0; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.match-region-fields .match-field { min-width:0; }
+.match-error { margin-top:4px; font-size:12px; color:#dc2626; }
+.match-open-buttons { display:flex; min-width:0; gap:8px; margin-top:8px; }
+.match-open-button { min-width:0; height:40px; flex:1; padding-inline:8px; border:1px solid #d4dfec; border-radius:999px; white-space:nowrap; font-size:var(--font-match-value); color:#0c1c4d; }
+.match-open-button.is-selected { border-color:#f20b35; background:#fef2f2; font-weight:600; color:#f20b35; }
+.match-submit-button { width:100%; height:48px; border-radius:8px; background:#f20b35; font-size:var(--font-match-cta); font-weight:700; color:#fff; }
+.match-submit-button:hover { background:#b91c1c; }
+@media (min-width:640px) { .match-panel { padding-inline:24px; } }
+@media (min-width:768px) and (max-width:1279px) { .match-panel { grid-template-columns:repeat(2,minmax(0,1fr)); } .match-intro,.match-submit { grid-column:span 2; } }
+@media (min-width:1280px) {
+  .match-panel { --match-intro-width:390px; grid-template-columns:var(--match-intro-width) 185px 250px 220px minmax(0,1fr); align-items:center; gap:0; }
+  .match-intro { padding-right:20px; }
+  .match-title { white-space:nowrap; }
+  .match-desktop-break { display:block; }
+  .match-industry,.match-region,.match-open-type,.match-submit { border-left:1px solid #d9e3ef; }
+  .match-industry,.match-region,.match-open-type { padding-inline:16px; }
+  .match-submit { padding-left:16px; }
+}

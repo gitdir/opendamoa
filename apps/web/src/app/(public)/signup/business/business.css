@@ -1,0 +1,29 @@
+.business-signup-card { max-width:600px; }
+.business-signup-form { display:flex; flex-direction:column; gap:14px; }
+.business-signup-form h2 { margin:18px 0 2px; padding-bottom:10px; border-bottom:1px solid #e2e8f0; color:#0c1c4d; font-size:18px; font-weight:800; }
+.business-signup-field { display:flex; flex:1; min-width:0; flex-direction:column; gap:7px; color:#0c1c4d; font-size:14px; font-weight:700; }
+.business-signup-label { display:inline-flex; align-items:baseline; gap:4px; }
+.business-signup-field input:not([type=file]),.business-signup-field textarea { width:100%; min-height:48px; padding:11px 13px; border:1px solid #d4deeb; border-radius:8px; background:#fff; color:#0c1c4d; font-size:14px; font-weight:400; }
+.business-signup-field textarea { min-height:85px; resize:vertical; }
+.business-signup-certificate { position:relative; }
+.business-signup-certificate > .business-signup-label { cursor:pointer; }
+.business-signup-file-input { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.business-signup-upload { display:flex; min-width:0; min-height:72px; align-items:center; gap:13px; padding:12px 14px; border:1px solid #d4deeb; border-radius:8px; background:#fff; }
+.business-signup-file-input:focus-visible + .business-signup-upload { outline:2px solid #6888bd; outline-offset:2px; }
+.business-signup-upload > svg { width:24px; height:24px; flex:none; color:#5d7193; }
+.business-signup-upload-copy { display:flex; min-width:0; flex:1; flex-direction:column; gap:3px; }
+.business-signup-upload-copy strong { overflow-wrap:anywhere; font-size:14px; font-weight:700; }
+.business-signup-upload-copy span { color:#7c8ca4; font-size:12px; font-weight:400; }
+.business-signup-upload-actions { display:flex; flex:none; align-items:center; gap:7px; }
+.business-signup-file-select { min-height:36px; padding:0 12px; border:1px solid #8398b8; border-radius:7px; background:#fff; color:#0c1c4d; font-size:13px; font-weight:700; }
+.business-signup-file-remove { width:32px; height:32px; border-radius:6px; color:#6f7f98; font-size:22px; line-height:1; }
+.business-signup-file-select:focus-visible,.business-signup-file-remove:focus-visible { outline:2px solid #6888bd; outline-offset:2px; }
+.business-signup-file-error { color:#dc2626; font-size:12px; font-weight:400; }
+.business-signup-file-error:empty { display:none; }
+.business-signup-id { display:flex; align-items:end; gap:10px; }
+.business-signup-id button { flex:none; min-height:48px; padding:0 13px; border:1px solid #8398b8; border-radius:8px; color:#0c1c4d; font-size:13px; font-weight:700; }
+.business-signup-hint { color:#70809a; font-size:13px; line-height:1.6; }
+.business-signup-privacy { display:flex; align-items:center; gap:8px; color:#70809a; font-size:13px; }
+.business-signup-privacy input { width:18px; height:18px; cursor:not-allowed; }
+@media (max-width:400px) { .business-signup-id { align-items:stretch; flex-direction:column; } }
+@media (max-width:480px) { .business-signup-upload { flex-wrap:wrap; } .business-signup-upload-actions { width:100%; justify-content:flex-end; } }

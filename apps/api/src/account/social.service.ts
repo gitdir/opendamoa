@@ -1,0 +1,84 @@
+import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { sessionHash } from '../admin/auth/auth.service';
+import { normalizeLoginId } from '../admin/auth/login-id';
+import { ACCOUNT_SESSION_AGE_MS } from './account.service';
+import { SocialOAuthService, type SocialProvider } from './social-oauth.service';
+import { SocialRepository } from './social.repository';
+import { EmailVerificationService } from './email-verification.service';
+
+export const PENDING_SOCIAL_COOKIE = 'opendamoa_social_pending';
+export const PENDING_SOCIAL_AGE_MS = 10 * 60 * 1000;
+const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+
+function duplicateKey(error: unknown, key: string): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const mysql = error as { code?: string; errno?: number; sqlMessage?: string };
+  return mysql.code === 'ER_DUP_ENTRY' && mysql.errno === 1062 && (mysql.sqlMessage ?? '').includes(key);
+}
+
+@Injectable()
+export class SocialService {
+  constructor(private readonly repository: SocialRepository, private readonly oauth: SocialOAuthService, private readonly emailVerification: EmailVerificationService) {}
+
+  configured(provider: SocialProvider) { return this.oauth.configured(provider); }
+  authorizationUrl(provider: SocialProvider, state: string) { return this.oauth.authorizationUrl(provider, state); }
+
+  async finishOAuth(provider: SocialProvider, code: string, state: string) {
+    const identity = await this.oauth.verifyCode(provider, code, state);
+    const linked = await this.repository.findLinked(provider, identity.providerUserId);
+    if (linked) {
+      if (!['user', 'partner'].includes(linked.roleCode) || linked.memberType !== 'general' || linked.statusCode !== 'active') throw new UnauthorizedException('연결된 계정을 사용할 수 없습니다.');
+      const token = randomBytes(32).toString('base64url');
+      // 일반 계정 세션만 발급하며 관리자 세션과 사업체 권한은 변경하지 않는다.
+      await this.repository.createLinkedSession(linked.idx, sessionHash(token), new Date(Date.now() + ACCOUNT_SESSION_AGE_MS));
+      return { kind: 'linked' as const, token };
+    }
+    const token = randomBytes(32).toString('base64url');
+    await this.repository.createPending(sessionHash(token), identity, new Date(Date.now() + PENDING_SOCIAL_AGE_MS));
+    return { kind: 'pending' as const, token };
+  }
+
+  async pending(token: string | undefined) {
+    if (!token || !tokenPattern.test(token)) throw new UnauthorizedException('간편 인증이 만료되었습니다. 다시 시도해 주세요.');
+    const pending = await this.repository.findPending(sessionHash(token));
+    if (!pending) throw new UnauthorizedException('간편 인증이 만료되었습니다. 다시 시도해 주세요.');
+    return { provider: pending.provider, suggestedName: pending.suggestedName, suggestedEmail: pending.suggestedEmail };
+  }
+
+  async register(token: string | undefined, body: Record<string, unknown>, proofToken?: string) {
+    await this.pending(token);
+    // 승인된 필수 약관의 버전이 설정되기 전에는 동의 기록을 만들거나 가입을 허용하지 않는다.
+    if (process.env.SOCIAL_SIGNUP_ENABLED !== 'true' || !process.env.TERMS_POLICY_VERSION || !process.env.PRIVACY_POLICY_VERSION) throw new ServiceUnavailableException('필수 약관 문서가 준비되지 않아 회원가입을 완료할 수 없습니다.');
+    const loginId = normalizeLoginId(body.loginId);
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
+    if (!loginId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255 || !displayName || displayName.length > 100) throw new BadRequestException('아이디, 닉네임과 이메일을 확인해 주세요.');
+    if (body.termsAccepted !== true || body.privacyAccepted !== true) throw new BadRequestException('필수 약관에 동의해 주세요.');
+    const sessionToken = randomBytes(32).toString('base64url');
+    try {
+      const account = await this.repository.register(sessionHash(token!), { loginId, email, displayName, marketing: body.marketingAccepted === true }, sessionHash(sessionToken), new Date(Date.now() + ACCOUNT_SESSION_AGE_MS), this.emailVerification.requireToken(proofToken));
+      return { account, token: sessionToken };
+    } catch (error) {
+      if (error instanceof Error && error.message === 'EMAIL_NOT_VERIFIED') throw new BadRequestException('이메일 인증을 완료해 주세요.');
+      if (error instanceof Error && error.message === 'PENDING_EXPIRED') throw new UnauthorizedException('간편 인증이 만료되었습니다. 다시 시도해 주세요.');
+      if (duplicateKey(error, 'uq_users_login_id')) throw new ConflictException('이미 사용 중인 아이디입니다.');
+      if (duplicateKey(error, 'uq_users_email')) throw new ConflictException('이미 등록된 이메일입니다. 기존 계정에 연결해 주세요.');
+      if (duplicateKey(error, 'uq_user_social_provider_identity') || duplicateKey(error, 'uq_user_social_user_provider')) throw new ConflictException('이미 연결된 간편 계정입니다.');
+      throw error;
+    }
+  }
+
+  async link(token: string | undefined, userIdx: number, confirmed: unknown) {
+    if (confirmed !== true) throw new BadRequestException('기존 계정 연결을 확인해 주세요.');
+    await this.pending(token);
+    try { await this.repository.link(sessionHash(token!), userIdx); }
+    catch (error) {
+      if (error instanceof Error && error.message === 'PENDING_EXPIRED') throw new UnauthorizedException('간편 인증이 만료되었습니다. 다시 시도해 주세요.');
+      if (error instanceof Error && error.message === 'ACCOUNT_INACTIVE') throw new UnauthorizedException('계정을 사용할 수 없습니다.');
+      if (duplicateKey(error, 'uq_user_social_provider_identity') || duplicateKey(error, 'uq_user_social_user_provider')) throw new ConflictException('이미 연결된 간편 계정입니다.');
+      throw error;
+    }
+    return { status: 'linked' };
+  }
+}

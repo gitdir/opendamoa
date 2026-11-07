@@ -1,0 +1,22 @@
+CREATE TABLE signup_email_verifications (
+  idx BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '가입 이메일 인증 식별 번호',
+  email VARCHAR(255) NOT NULL COMMENT '인증 대상 이메일',
+  purpose VARCHAR(20) NOT NULL COMMENT '가입 유형',
+  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '인증 요청 토큰 해시',
+  code_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '인증번호 보안 해시',
+  ip_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '발송 제한 주소 해시',
+  expires_at DATETIME(6) NOT NULL COMMENT '인증번호 만료 일시',
+  sent_at DATETIME(6) NULL COMMENT '메일 발송 완료 일시',
+  window_started_at DATETIME(6) NOT NULL COMMENT '발송 횟수 기간 시작 일시',
+  send_count SMALLINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '기간 내 발송 횟수',
+  attempt_count SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '인증 시도 횟수',
+  verified_at DATETIME(6) NULL COMMENT '이메일 인증 완료 일시',
+  consumed_at DATETIME(6) NULL COMMENT '가입 증명 사용 일시',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '인증 요청 생성 일시',
+  PRIMARY KEY (idx),
+  UNIQUE KEY uq_signup_email_purpose (email, purpose),
+  UNIQUE KEY uq_signup_email_token (token_hash),
+  KEY ix_signup_email_ip_sent (ip_hash, sent_at),
+  KEY ix_signup_email_expiry (expires_at),
+  CONSTRAINT chk_signup_email_purpose CHECK (purpose IN ('general', 'business', 'social'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='가입 전 이메일 인증';
