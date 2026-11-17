@@ -1,21 +1,38 @@
 import { BusinessSection } from '../../components/BusinessSection';
-import { MatchPanel } from '../../components/MatchPanel';
+import { HomeBusinessSearch } from '../../components/HomeBusinessSearch';
+import { RollingHero } from '../../components/RollingHero';
 import { getPublicApi, toBusiness, type ApiCategory, type BusinessPage } from '../../lib/businessApi';
 
+export const metadata = { alternates: { canonical: '/' } };
+
 export default async function Home() {
-  let signs: ReturnType<typeof toBusiness>[] = [];
-  let pos: ReturnType<typeof toBusiness>[] = [];
+  type Menu = { groupCode: string; targetType: string; categoryIdx: number | null; parentIdx: number | null };
+  type HomeMenu = { idx: number; label: string; categoryIdx: number | null; categoryCode: string | null; href: string };
+  type Region = { code: string; name: string; displayName: string; districts: string[] };
+  const [menus, regions] = await Promise.all([
+    getPublicApi<Menu[]>('/navigation').catch(() => []),
+    getPublicApi<Region[]>('/businesses/regions').catch(() => []),
+  ]);
+  let searchCategories: { code: string; name: string }[] = [];
+  let homeSections: { idx: number; title: string; href?: string; businesses: ReturnType<typeof toBusiness>[] }[] = [];
   let error = false;
   try {
-    const [categories, page] = await Promise.all([getPublicApi<ApiCategory[]>('/categories'), getPublicApi<BusinessPage>('/businesses?pageSize=50')]);
-    const businesses = page.items.map(item => toBusiness(item, categories));
-    signs = businesses.filter(item => item.category === 'signs').slice(0, 6);
-    pos = businesses.filter(item => item.category === 'pos').slice(0, 6);
+    const [categories, homeMenus] = await Promise.all([getPublicApi<ApiCategory[]>('/categories'), getPublicApi<HomeMenu[]>('/navigation/home-sections')]);
+    const activeById = new Map(categories.map(category => [category.idx, category]));
+    const businessMenus = menus.filter(menu => menu.groupCode === 'business' && menu.targetType === 'category' && menu.parentIdx === null);
+    searchCategories = businessMenus.flatMap(menu => menu.categoryIdx == null ? [] : [activeById.get(menu.categoryIdx)].filter((category): category is ApiCategory => Boolean(category))).map(category => ({ code: category.code, name: category.name }));
+    homeSections = await Promise.all(homeMenus.flatMap(menu => {
+      const category = menu.categoryIdx == null ? null : activeById.get(menu.categoryIdx);
+      return category ? [{ menu, category }] : [];
+    }).map(async ({ menu, category }) => {
+      const page = await getPublicApi<BusinessPage>(`/businesses?category=${encodeURIComponent(category.code)}&pageSize=6`);
+      return { idx: menu.idx, title: category.code === 'signs' ? '간판업체' : category.code === 'pos' ? 'POS · 키오스크' : menu.label, href: category.code === 'pos' ? undefined : menu.href, businesses: page.items.map(item => toBusiness(item, categories)) };
+    }));
   } catch { error = true; }
 
   return <main className="home-main">
-    <section className="hero"><div className="hero-copy"><h1 className="hero-title">매장 오픈에 필요한 <span className="hero-emphasis">모든 업체를 한곳에서</span></h1><p className="hero-subtitle">간판, POS, 키오스크, 홈페이지 제작까지 믿을 수 있는 업체를 찾아보세요.</p></div><div className="hero-promo"><p>좋은 간판이</p><p className="hero-promo-title">좋은 시작을 만듭니다.</p><p className="hero-promo-description">믿을 수 있는 간판 전문업체를<br />지금 만나보세요.</p></div><div className="hero-shade" /></section>
-    <MatchPanel />
-    {error ? <p className="results-empty" role="status">업체 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p> : <><BusinessSection title="간판업체" businesses={signs} viewAllHref="/signs" /><BusinessSection title="POS · 키오스크" businesses={pos} /></>}
+    <RollingHero />
+    <HomeBusinessSearch categories={searchCategories} regions={regions} />
+    {error ? <p className="results-empty" role="status">업체 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p> : homeSections.map(section => <BusinessSection key={section.idx} title={section.title} businesses={section.businesses} viewAllHref={section.href} />)}
   </main>;
 }

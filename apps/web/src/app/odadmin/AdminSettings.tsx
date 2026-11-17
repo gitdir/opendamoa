@@ -1,0 +1,120 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { AdminRegionOrder } from './AdminRegionOrder';
+import { RichTextEditor } from '../../components/RichTextEditor';
+import type { SunEditorInstance } from '@suneditor/suneditor-react';
+
+const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+type Settings = {
+  siteName: string; defaultTitle: string; titleSuffix: string; description: string; keywords: string | null;
+  canonicalUrl: string | null; allowIndexing: number; ogSiteName: string | null; ogTitle: string | null;
+  ogDescription: string | null; ogImageUrl: string | null; faviconUrl: string | null;
+  extraMeta: string | null; headCode: string | null; bodyStartCode: string | null; bodyEndCode: string | null;
+  businessCompanyName: string | null; businessRepresentativeName: string | null; businessRegistrationNumber: string | null;
+  mailOrderBusinessNumber: string | null;
+  businessAddress: string | null; businessContact: string | null; businessEmail: string | null;
+  tossPosLeadNotificationEmails: string | null;
+  privacyPolicy: string | null; termsOfService: string | null;
+  privacyPolicyFormat: 'text' | 'html'; termsOfServiceFormat: 'text' | 'html';
+};
+const textFields = ['siteName','defaultTitle','titleSuffix','description','keywords','canonicalUrl','ogSiteName','ogTitle','ogDescription','extraMeta','headCode','bodyStartCode','bodyEndCode','businessCompanyName','businessRepresentativeName','businessRegistrationNumber','mailOrderBusinessNumber','businessAddress','businessContact','businessEmail','tossPosLeadNotificationEmails'] as const;
+function editorValue(content: string | null, format: 'text' | 'html') {
+  if (!content || format === 'html') return content ?? '';
+  const escaped = content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return escaped.split(/\n{2,}/).map(paragraph => `<p>${paragraph.replace(/\n/g, '<br>')}</p>`).join('');
+}
+
+function AssetField({ label, hint, existing, selected, onSelect, removed, onRemove, accept }: { label: string; hint: string; existing: string | null; selected: File | null; onSelect: (file: File | null) => void; removed: boolean; onRemove: () => void; accept: string }) {
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selected) { setPreview(null); return; }
+    const url = URL.createObjectURL(selected);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selected]);
+  const image = preview ?? (!removed && existing ? `${api}${existing}` : null);
+  return <div className="admin-settings-asset"><strong>{label}</strong><p>{hint}</p><div className="admin-settings-asset-row">{image ? <img src={image} alt={`${label} 미리보기`} /> : <span className="admin-settings-asset-empty">등록된 이미지 없음</span>}<div><label className="admin-settings-pick">파일 선택<input type="file" accept={accept} onChange={event => { onSelect(event.target.files?.[0] ?? null); event.target.value = ''; }} /></label>{image && <button type="button" className="admin-settings-remove" onClick={onRemove}>삭제</button>}{selected && <small>{selected.name} · 저장 시 적용</small>}</div></div></div>;
+}
+
+export function AdminSettings() {
+  const [form, setForm] = useState<Settings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [ogFile, setOgFile] = useState<File | null>(null);
+  const [faviconFile, setFaviconFile] = useState<File | null>(null);
+  const [removeOgImage, setRemoveOgImage] = useState(false);
+  const [removeFavicon, setRemoveFavicon] = useState(false);
+  const [legalSaving, setLegalSaving] = useState<'privacy' | 'terms' | null>(null);
+  const [legalFeedback, setLegalFeedback] = useState<Record<string, { text: string; error: boolean }>>({});
+  const privacyEditorRef = useRef<SunEditorInstance>(null);
+  const termsEditorRef = useRef<SunEditorInstance>(null);
+
+  useEffect(() => {
+    fetch(`${api}/admin/settings`, { credentials: 'include', cache: 'no-store' })
+      .then(async response => { if (!response.ok) throw new Error('설정을 불러오지 못했습니다.'); return response.json() as Promise<Settings>; })
+      .then(settings => setForm({ ...settings, privacyPolicy: editorValue(settings.privacyPolicy, settings.privacyPolicyFormat), termsOfService: editorValue(settings.termsOfService, settings.termsOfServiceFormat) })).catch(err => setError(err.message)).finally(() => setLoading(false));
+  }, []);
+
+  const setText = (key: typeof textFields[number], value: string) => setForm(current => current ? { ...current, [key]: value } : current);
+  const field = (key: typeof textFields[number], label: string, multiline = false, rows = 3, maxLength?: number) => <label className="admin-settings-field">{label}{multiline ? <textarea rows={rows} value={form?.[key] ?? ''} onChange={event => setText(key, event.target.value)} /> : <input maxLength={maxLength} value={form?.[key] ?? ''} onChange={event => setText(key, event.target.value)} />}</label>;
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!form || saving) return;
+    setSaving(true); setMessage(''); setError('');
+    try {
+      const body = new FormData();
+      const settings: Record<string, string | boolean> = {};
+      for (const key of textFields) settings[key] = form[key] ?? '';
+      settings.allowIndexing = Boolean(form.allowIndexing);
+      settings.removeOgImage = removeOgImage;
+      settings.removeFavicon = removeFavicon;
+      body.set('settings', JSON.stringify(settings));
+      if (ogFile) body.set('ogImage', ogFile);
+      if (faviconFile) body.set('favicon', faviconFile);
+      const response = await fetch(`${api}/admin/settings`, { method: 'PUT', credentials: 'include', body });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof result?.message === 'string' ? result.message : '설정을 저장하지 못했습니다.');
+      setForm(result as Settings); setOgFile(null); setFaviconFile(null); setRemoveOgImage(false); setRemoveFavicon(false);
+      window.alert('설정을 저장했습니다. 공개 페이지를 새로 열면 변경 사항이 반영됩니다.');
+    } catch (err) { setError(err instanceof Error ? err.message : '설정을 저장하지 못했습니다.'); }
+    finally { setSaving(false); }
+  }
+
+  async function saveLegal(kind: 'privacy' | 'terms') {
+    if (!form || legalSaving) return;
+    const key = kind === 'privacy' ? 'privacyPolicy' : 'termsOfService';
+    const editor = kind === 'privacy' ? privacyEditorRef : termsEditorRef;
+    const content = editor.current?.$.html.get() ?? form[key] ?? '';
+    setLegalSaving(kind); setLegalFeedback(current => ({ ...current, [kind]: { text: '', error: false } }));
+    try {
+      const response = await fetch(`${api}/admin/settings/legal/${kind}`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof result?.message === 'string' ? result.message : '약관을 저장하지 못했습니다.');
+      setForm(current => current ? { ...current, [key]: result.content } : current);
+      setLegalFeedback(current => ({ ...current, [kind]: { text: '저장했습니다.', error: false } }));
+      window.alert('약관을 저장했습니다.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : '약관을 저장하지 못했습니다.';
+      setLegalFeedback(current => ({ ...current, [kind]: { text: message, error: true } }));
+      window.alert(message);
+    } finally { setLegalSaving(null); }
+  }
+
+  const legalSection = (kind: 'privacy' | 'terms', label: string, key: 'privacyPolicy' | 'termsOfService') => <div className="admin-settings-legal-document" key={kind}><div className="admin-settings-field"><strong>{label}</strong><RichTextEditor editorRef={kind === 'privacy' ? privacyEditorRef : termsEditorRef} value={form?.[key] ?? ''} onChange={value => setForm(current => current ? { ...current, [key]: value } : current)} /></div><div className="admin-settings-legal-actions"><button type="button" className="admin-primary" disabled={legalSaving !== null} onClick={() => void saveLegal(kind)}>{legalSaving === kind ? '저장 중…' : `${label} 저장`}</button>{legalFeedback[kind]?.text && <span className={legalFeedback[kind].error ? 'is-error' : ''} role={legalFeedback[kind].error ? 'alert' : 'status'}>{legalFeedback[kind].text}</span>}</div></div>;
+
+  return <section className="admin-settings"><h2>환경 설정</h2>{loading ? <p>설정을 불러오는 중입니다.</p> : !form ? <p role="alert">{error}</p> : <form onSubmit={save}>
+    <fieldset><legend>기본 SEO 설정</legend><div className="admin-settings-grid">{field('siteName','사이트명')}{field('defaultTitle','기본 페이지 제목')}{field('titleSuffix','페이지 제목 접미사')}{field('canonicalUrl','사이트 대표 URL')}</div>{field('description','기본 메타 설명',true,2)}{field('keywords','기본 키워드 (쉼표로 구분)')}<label className="admin-settings-check"><input type="checkbox" checked={Boolean(form.allowIndexing)} onChange={event => setForm({ ...form, allowIndexing: Number(event.target.checked) })} />검색엔진 색인 허용 (index/follow)</label></fieldset>
+    <fieldset><legend>OG / SNS 공유 설정</legend><div className="admin-settings-grid">{field('ogSiteName','OG 사이트명')}{field('ogTitle','기본 OG 제목')}</div>{field('ogDescription','기본 OG 설명',true,2)}<AssetField label="기본 OG 공유 이미지" hint="권장 크기 1200×630 · JPG, PNG, WEBP · 최대 5MB" existing={form.ogImageUrl} selected={ogFile} onSelect={file => { setOgFile(file); if (file) setRemoveOgImage(false); }} removed={removeOgImage} onRemove={() => { setOgFile(null); setRemoveOgImage(true); }} accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" /><p className="admin-settings-hint">X/Twitter 공유 카드는 summary_large_image를 사용합니다.</p></fieldset>
+    <fieldset><legend>파비콘</legend><AssetField label="사이트 아이콘" hint="ICO 또는 PNG · 최대 1MB" existing={form.faviconUrl} selected={faviconFile} onSelect={file => { setFaviconFile(file); if (file) setRemoveFavicon(false); }} removed={removeFavicon} onRemove={() => { setFaviconFile(null); setRemoveFavicon(true); }} accept=".ico,.png,image/x-icon,image/png" /></fieldset>
+    <fieldset><legend>푸터 사업자 정보</legend><p className="admin-settings-hint">사이트 하단에 표시되는 사업자 정보를 관리합니다.</p><div className="admin-settings-grid">{field('businessCompanyName','상호')}{field('businessRepresentativeName','대표자')}{field('businessRegistrationNumber','사업자등록번호')}{field('mailOrderBusinessNumber','통신판매업 신고번호',false,3,100)}{field('businessAddress','주소')}{field('businessContact','연락처')}{field('businessEmail','이메일')}</div></fieldset>
+    <fieldset><legend>BD 등록 알림</legend><p className="admin-settings-hint">토스 POS 상담 신청이 새로 접수되면 등록된 주소로 알림 메일을 보냅니다. 여러 이메일은 쉼표로 구분해 입력하세요.</p>{field('tossPosLeadNotificationEmails','알림 이메일')}</fieldset>
+    <fieldset><legend>추가 메타태그</legend>{field('extraMeta','검증용 meta 태그 (name, content 속성만 허용)',true,5)}</fieldset>
+    <fieldset><legend>공통 스크립트</legend><p className="admin-settings-warning">이 코드는 공개 웹사이트에서 실행됩니다. 신뢰할 수 있는 분석·검증 코드만 등록하세요.</p>{field('headCode','HEAD 내부 코드',true,6)}{field('bodyStartCode','BODY 시작 부분 코드',true,6)}{field('bodyEndCode','BODY 종료 직전 코드',true,6)}</fieldset>
+    {error && <p role="alert" className="admin-settings-error">{error}</p>}{message && <p role="status" className="admin-settings-success">{message}</p>}
+    <div className="admin-settings-actions"><button type="submit" className="admin-primary" disabled={saving}>{saving ? '저장 중…' : '저장'}</button></div>
+  </form>}{!loading && form && <fieldset className="admin-settings-legal"><legend>약관 관리</legend><p className="admin-settings-hint">게시할 문서를 직접 입력하세요. 각 문서는 별도로 저장됩니다.</p>{legalSection('privacy', '개인정보처리방침', 'privacyPolicy')}{legalSection('terms', '이용약관', 'termsOfService')}</fieldset>}{!loading && form && <AdminRegionOrder />}</section>;
+}

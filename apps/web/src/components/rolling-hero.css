@@ -1,0 +1,151 @@
+.rolling-hero {
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  min-height:245px;
+  width:100%;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+  padding:10px 16px 8px;
+  background:#fff;
+  text-align:center;
+  color:#263650;
+}
+.rolling-hero::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  top:-325px;
+  left:-220px;
+  width:620px;
+  height:500px;
+  border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.95),rgba(255,255,255,0) 72%);
+}
+.rolling-hero::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  right:-340px;
+  bottom:-425px;
+  width:670px;
+  height:600px;
+  border:1px solid rgba(255,255,255,.72);
+  border-radius:50%;
+  box-shadow:0 0 0 86px rgba(255,255,255,.12),0 0 0 165px rgba(255,255,255,.08);
+}
+.rolling-hero__eyebrow {
+  margin:0 0 4px;
+  color:#58739a;
+  font-size:16px;
+  font-weight:750;
+  letter-spacing:-.02em;
+}
+.rolling-hero__pair {
+  display:flex;
+  width:max-content;
+  max-width:100%;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(12px,2.2vw,24px);
+  margin:0 auto;
+}
+@media (min-width:1024px) {
+  .rolling-hero__pair { transform:translateX(-23%); }
+}
+.industry-reel {
+  position:relative;
+  width:clamp(155px,37vw,435px);
+  min-width:0;
+  height:150px;
+  flex:0 0 auto;
+  overflow:hidden;
+  perspective:860px;
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 24%,#000 76%,transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 24%,#000 76%,transparent);
+}
+.industry-reel::before,.industry-reel::after {
+  content:"";
+  position:absolute;
+  z-index:3;
+  left:3%;
+  right:3%;
+  height:1px;
+  background:linear-gradient(90deg,transparent,rgba(93,127,172,.15),transparent);
+}
+.industry-reel::before { top:37px; }
+.industry-reel::after { bottom:37px; }
+.industry-reel__item {
+  position:absolute;
+  top:50%;
+  left:0;
+  right:0;
+  display:flex;
+  height:76px;
+  align-items:center;
+  justify-content:flex-end;
+  color:#203654;
+  font-size:clamp(25px,5.6vw,54px);
+  font-weight:900;
+  line-height:1.1;
+  letter-spacing:-.075em;
+  white-space:nowrap;
+  text-shadow:0 2px 20px rgba(255,255,255,.4);
+  transform:translateY(calc(-50% + var(--y,0px))) rotateX(var(--rot,0deg)) scale(var(--scale,1));
+  transform-origin:right center;
+  transform-style:preserve-3d;
+  opacity:var(--opacity,0);
+  filter:blur(var(--blur,0px));
+  transition:transform 760ms cubic-bezier(.20,.74,.15,1),opacity 680ms ease,filter 680ms ease;
+  pointer-events:none;
+}
+.industry-reel__item.is-current { color:#e91143; }
+.industry-reel__item.is-long { font-size:clamp(18px,3.9vw,43px); }
+.rolling-hero__brand {
+  flex:0 0 auto;
+  margin:0;
+  font-size:clamp(25px,5.6vw,54px);
+  font-weight:950;
+  letter-spacing:-.09em;
+  line-height:1.08;
+  white-space:nowrap;
+  filter:drop-shadow(0 3px 10px rgba(255,255,255,.3));
+}
+.rolling-hero__brand-red { color:#f0063d; }
+.rolling-hero__brand-navy { margin-left:.14em; color:#263650; }
+.rolling-hero__accent {
+  width:54px;
+  height:4px;
+  margin-top:3px;
+  border-radius:99px;
+  background:#f0063d;
+}
+.rolling-hero__subtitle {
+  margin:14px 0 0;
+  color:#61799b;
+  font-size:clamp(12px,calc(1.65vw - 2px),18px);
+  font-weight:550;
+  letter-spacing:-.03em;
+}
+@media (max-width:700px) {
+  .rolling-hero { min-height:205px; padding:12px 12px 10px; }
+  .rolling-hero__eyebrow { font-size:13px; }
+  .rolling-hero__pair { transform:translateX(-18%); }
+  .industry-reel { width:clamp(155px,43vw,320px); height:122px; }
+  .industry-reel::before { top:25px; }
+  .industry-reel::after { bottom:25px; }
+  .industry-reel__item { font-size:clamp(24px,5vw,34px); }
+  .industry-reel__item.is-long { font-size:clamp(18px,4vw,26px); }
+  .rolling-hero__brand { font-size:clamp(24px,5vw,34px); }
+  .rolling-hero__subtitle { margin-top:10px; line-height:1.5; }
+}
+@media (max-width:390px) {
+  .rolling-hero__pair { width:100%; gap:12px; transform:translateX(-12%); }
+  .industry-reel { width:auto; max-width:155px; flex:1 1 auto; }
+  .rolling-hero__subtitle { font-size:11px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .industry-reel__item { transition:none; }
+}

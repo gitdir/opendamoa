@@ -37,7 +37,7 @@ test('대기 세션 없이 가입·연결 불가, 연결에는 명시적 확인 
 });
 
 test('가입은 필수 문서 설정과 필수 동의가 있어야 하고 마케팅은 선택이다', async () => {
-  const previous = { enabled: process.env.SOCIAL_SIGNUP_ENABLED, terms: process.env.TERMS_POLICY_VERSION, privacy: process.env.PRIVACY_POLICY_VERSION };
+  const previous = { enabled: process.env.SOCIAL_SIGNUP_ENABLED, terms: process.env.TERMS_POLICY_VERSION, privacy: process.env.PRIVACY_POLICY_VERSION, published: process.env.LEGAL_DOCUMENTS_PUBLISHED };
   const token = 'a'.repeat(43);
   let created;
   const repository = { findPending: async () => ({ provider: 'kakao' }), register: async (_hash, input) => { created = input; return { userCode: 'AbC123Def456', loginId: input.loginId, displayName: input.displayName }; } };
@@ -45,7 +45,7 @@ test('가입은 필수 문서 설정과 필수 동의가 있어야 하고 마케
   try {
     delete process.env.SOCIAL_SIGNUP_ENABLED;
     await assert.rejects(service.register(token, {}), { status: 503 });
-    process.env.SOCIAL_SIGNUP_ENABLED = 'true'; process.env.TERMS_POLICY_VERSION = 'approved-test'; process.env.PRIVACY_POLICY_VERSION = 'approved-test';
+    process.env.SOCIAL_SIGNUP_ENABLED = 'true'; process.env.TERMS_POLICY_VERSION = 'approved-test'; process.env.PRIVACY_POLICY_VERSION = 'approved-test'; process.env.LEGAL_DOCUMENTS_PUBLISHED = 'true';
     const body = { loginId: 'member123', displayName: '회원', email: 'member@example.test', termsAccepted: true, privacyAccepted: true };
     await assert.rejects(service.register(token, { ...body, privacyAccepted: false }), { status: 400 });
     await assert.rejects(service.register(token, { ...body, email: 'invalid' }), { status: 400 });
@@ -54,15 +54,15 @@ test('가입은 필수 문서 설정과 필수 동의가 있어야 하고 마케
     assert.equal(created.marketing, false);
     assert.equal('password' in created, false);
   } finally {
-    for (const [name, value] of Object.entries({ SOCIAL_SIGNUP_ENABLED: previous.enabled, TERMS_POLICY_VERSION: previous.terms, PRIVACY_POLICY_VERSION: previous.privacy })) {
+    for (const [name, value] of Object.entries({ SOCIAL_SIGNUP_ENABLED: previous.enabled, TERMS_POLICY_VERSION: previous.terms, PRIVACY_POLICY_VERSION: previous.privacy, LEGAL_DOCUMENTS_PUBLISHED: previous.published })) {
       if (value === undefined) delete process.env[name]; else process.env[name] = value;
     }
   }
 });
 
 test('같은 대기 인증으로 중복 가입을 요청해도 두 번째 요청은 거절된다', async () => {
-  const previous = { enabled: process.env.SOCIAL_SIGNUP_ENABLED, terms: process.env.TERMS_POLICY_VERSION, privacy: process.env.PRIVACY_POLICY_VERSION };
-  process.env.SOCIAL_SIGNUP_ENABLED = 'true'; process.env.TERMS_POLICY_VERSION = 'approved-test'; process.env.PRIVACY_POLICY_VERSION = 'approved-test';
+  const previous = { enabled: process.env.SOCIAL_SIGNUP_ENABLED, terms: process.env.TERMS_POLICY_VERSION, privacy: process.env.PRIVACY_POLICY_VERSION, published: process.env.LEGAL_DOCUMENTS_PUBLISHED };
+  process.env.SOCIAL_SIGNUP_ENABLED = 'true'; process.env.TERMS_POLICY_VERSION = 'approved-test'; process.env.PRIVACY_POLICY_VERSION = 'approved-test'; process.env.LEGAL_DOCUMENTS_PUBLISHED = 'true';
   let pending = true;
   let created = 0;
   const repository = { findPending: async () => pending ? { provider: 'kakao' } : null, register: async () => { created++; pending = false; return { userCode: 'AbC123Def456', loginId: 'member123', displayName: '회원' }; } };
@@ -73,7 +73,7 @@ test('같은 대기 인증으로 중복 가입을 요청해도 두 번째 요청
     await assert.rejects(service.register('a'.repeat(43), body, 'b'.repeat(43)), { status: 401 });
     assert.equal(created, 1);
   } finally {
-    for (const [name, value] of Object.entries({ SOCIAL_SIGNUP_ENABLED: previous.enabled, TERMS_POLICY_VERSION: previous.terms, PRIVACY_POLICY_VERSION: previous.privacy })) {
+    for (const [name, value] of Object.entries({ SOCIAL_SIGNUP_ENABLED: previous.enabled, TERMS_POLICY_VERSION: previous.terms, PRIVACY_POLICY_VERSION: previous.privacy, LEGAL_DOCUMENTS_PUBLISHED: previous.published })) {
       if (value === undefined) delete process.env[name]; else process.env[name] = value;
     }
   }

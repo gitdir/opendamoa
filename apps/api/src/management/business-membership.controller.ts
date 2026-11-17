@@ -1,26 +1,22 @@
-import { Body, Controller, Get, Header, Param, ParseIntPipe, Post, Req, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, ParseIntPipe, Post, Put, Query, Req, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AccountGuard, type AccountRequest } from '../account/account.guard';
 import { AdminGuard, assertTrustedOrigin } from '../admin/auth/admin.guard';
 import { BusinessMembershipService } from './business-membership.service';
-import { ACCOUNT_COOKIE, ACCOUNT_SESSION_AGE_MS } from '../account/account.service';
 import { emailProofToken } from '../account/email-verification.service';
 
 type FileShape = { buffer: Buffer; originalname: string; mimetype: string; size: number };
 type DownloadResponse = { setHeader: (name: string, value: string) => void };
-type CookieResponse = { cookie: (name: string, value: string, options: object) => void };
 
 @Controller('account/business-signup')
 export class BusinessSignupController {
   constructor(private readonly service: BusinessMembershipService) {}
-  @Get('status') status() { return { available: this.service.signupAvailable() }; }
+  @Get('status') @Header('Cache-Control', 'no-store') status() { return this.service.signupStatus(); }
   @Post()
   @UseInterceptors(FileInterceptor('certificate', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
-  async register(@Req() request: AccountRequest, @Body() body: Record<string, unknown>, @UploadedFile() file: FileShape, @Res({ passthrough: true }) response: CookieResponse) {
+  async register(@Req() request: AccountRequest, @Body() body: Record<string, unknown>, @UploadedFile() file: FileShape) {
     assertTrustedOrigin(request);
-    const { token, ...result } = await this.service.register(body ?? {}, file, emailProofToken(request.headers.cookie, 'business'));
-    response.cookie(ACCOUNT_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/', maxAge: ACCOUNT_SESSION_AGE_MS });
-    return result;
+    return this.service.register(body ?? {}, file, emailProofToken(request.headers.cookie, 'business'));
   }
 }
 
@@ -41,8 +37,10 @@ export class MemberBusinessApplicationController {
 @Controller('admin/partner-applications')
 export class AdminPartnerApplicationController {
   constructor(private readonly service: BusinessMembershipService) {}
-  @Get() list() { return this.service.list(); }
+  @Get() list(@Query() query: Record<string, unknown>) { return this.service.list(query); }
   @Get(':idx') detail(@Param('idx', ParseIntPipe) idx: number) { return this.service.detail(idx); }
+  @Put(':idx') @UseInterceptors(FileInterceptor('certificate', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  update(@Param('idx', ParseIntPipe) idx: number, @Req() request: { admin: { userCode: string } }, @Body() body: Record<string, unknown>, @UploadedFile() file?: FileShape) { return this.service.update(idx, request.admin.userCode, body ?? {}, file); }
   @Get(':idx/certificate') async certificate(@Param('idx', ParseIntPipe) idx: number, @Res({ passthrough: true }) response: DownloadResponse) {
     const file = await this.service.certificate(idx);
     response.setHeader('Content-Disposition', 'attachment; filename="business-certificate"');

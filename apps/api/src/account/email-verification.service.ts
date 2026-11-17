@@ -3,6 +3,7 @@ import { createHmac, randomBytes, randomInt, createHash } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { EmailVerificationRepository, type SignupPurpose } from './email-verification.repository';
 import { signupVerificationEmail } from './signup-email-template';
+import { businessApprovalEmail } from './signup-email-template';
 
 export const EMAIL_PROOF_COOKIE = 'opendamoa_signup_email_';
 export const emailProofCookieName = (purpose: SignupPurpose) => `${EMAIL_PROOF_COOKIE}${purpose}`;
@@ -14,6 +15,14 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 @Injectable()
 export class EmailVerificationService {
   constructor(private readonly repository: EmailVerificationRepository) {}
+
+  async sendBusinessApproval(email: string) {
+    const settings = this.mailSettings();
+    const content = businessApprovalEmail();
+    const transport = nodemailer.createTransport({ host: settings.host, port: settings.port, secure: settings.secure, requireTLS: settings.requireTLS, tls: { rejectUnauthorized: true }, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }, connectionTimeout: 12000, greetingTimeout: 12000, socketTimeout: 12000 });
+    const result = await transport.sendMail({ from: { name: process.env.SMTP_FROM_NAME || '오픈다모아', address: settings.sender }, to: email, subject: content.subject, text: content.text, html: content.html });
+    if (!result.accepted?.includes(email)) throw new Error('Approval email was not accepted by SMTP');
+  }
 
   private secret() {
     const value = process.env.EMAIL_VERIFICATION_SECRET;

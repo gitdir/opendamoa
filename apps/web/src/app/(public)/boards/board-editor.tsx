@@ -1,0 +1,38 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useRef, useState, type FormEvent } from 'react';
+import type { Attachment, Board, Post } from './board-data';
+import { RichTextEditor } from '../../../components/RichTextEditor';
+import type { SunEditorInstance } from '@suneditor/suneditor-react';
+import { StoryMediaFields } from './StoryMediaFields';
+
+const api=process.env.NEXT_PUBLIC_API_URL??'http://localhost:3001';
+const storyBody = (post?:Post) => post?.bodyFormat === 'html' ? post.body : post?.body ? `<p>${post.body.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r?\n/g,'<br>')}</p>` : '';
+export function BoardEditor({board,post,attachments=[],thumbnailFile:existingThumbnail=null,isAdmin=false}:{board:Board;post?:Post;attachments?:Attachment[];thumbnailFile?:Attachment|null;isAdmin?:boolean}){
+  const router=useRouter(),titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),fileRef=useRef<HTMLInputElement>(null),richRef=useRef<SunEditorInstance>(null);
+  const [savedPostId,setSavedPostId]=useState(post?.idx);
+  const [title,setTitle]=useState(post?.title??''),[body,setBody]=useState(board.code==='story'?storyBody(post):post?.body??''),[files,setFiles]=useState<File[]>([]),[savedFiles,setSavedFiles]=useState(attachments),[notice,setNotice]=useState(Boolean(post?.isNotice)),[status,setStatus]=useState(post?.statusCode??'published'),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [fieldError,setFieldError]=useState({title:'',body:'',files:''});
+  const [storyRows,setStoryRows]=useState<(File|null)[]>([null]),[newThumbnail,setNewThumbnail]=useState<File|null>(null),[removeThumbnail,setRemoveThumbnail]=useState(false),[removedIds,setRemovedIds]=useState<number[]>([]);
+  async function removeFile(idx:number){if(!savedPostId||!window.confirm('첨부파일을 삭제할까요?'))return;const response=await fetch(`${api}/boards/${board.code}/${savedPostId}/attachments/${idx}`,{method:'DELETE',credentials:'include'});if(response.ok)setSavedFiles(value=>value.filter(item=>item.idx!==idx));else setError('첨부파일을 삭제하지 못했습니다.');}
+  async function save(event:FormEvent){event.preventDefault();if(busy)return;
+    const liveHtml=richRef.current?.$.html.get();
+    const currentBody=board.code==='story'&&typeof liveHtml==='string'?liveHtml:body;
+    const selected=board.code==='story'?storyRows.filter((file):file is File=>Boolean(file)):files;
+    const retained=savedFiles.filter(item=>!removedIds.includes(item.idx));
+    const invalidThumbnail=!!newThumbnail&&(newThumbnail.size>5*1024*1024||!/\.(?:jpe?g|png|webp)$/i.test(newThumbnail.name));
+    const invalidFiles=selected.length>5||retained.length+selected.length>(board.code==='story'?5:10)||selected.some(file=>file.size>5*1024*1024||!/\.(?:jpe?g|png|gif|webp|pdf|txt|csv|docx|xlsx|pptx|zip|mp3|wav|mp4)$/i.test(file.name));
+    const errors={title:!title.trim()?'??? ?????.':'',body:!currentBody.trim()?'??? ?????.':'',files:invalidThumbnail?'??? ??? ?????.':invalidFiles?'????? ?? 5??? ? ??? 5MB ???? ???.':''};
+    setFieldError(errors);
+    const missing=errors.title?titleRef.current:errors.body?(board.code==='story'?document.querySelector<HTMLElement>('.story-rich-editor [contenteditable="true"]'):bodyRef.current):errors.files?fileRef.current:null;
+    if(errors.title||errors.body||errors.files){alert(errors.title||errors.body||errors.files);missing?.focus();return;}
+    setBusy(true);setError('');try{
+    const response=await fetch(`${api}/boards/${board.code}${savedPostId?`/${savedPostId}`:''}`,{method:savedPostId?'PUT':'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,body:currentBody,isNotice:notice,statusCode:status})});const result=await response.json();if(!response.ok)throw new Error(typeof result?.message==='string'?result.message:'게시글을 저장하지 못했습니다.');
+    setSavedPostId(result.idx);
+    if(selected.length||board.code==='story'&&removedIds.length){const data=new FormData();selected.forEach(file=>data.append('files',file));if(board.code==='story'&&removedIds.length)data.set('removeIds',JSON.stringify(removedIds));const upload=await fetch(`${api}/boards/${board.code}/${result.idx}/attachments`,{method:'POST',credentials:'include',body:data});if(!upload.ok){const failure=await upload.json().catch(()=>null);throw new Error(typeof failure?.message==='string'?failure.message:'???? ??? ??????.');}}
+    if(board.code==='story'&&newThumbnail){const data=new FormData();data.set('file',newThumbnail);const upload=await fetch(`${api}/boards/story/${result.idx}/thumbnail`,{method:'POST',credentials:'include',body:data});if(!upload.ok){const failure=await upload.json().catch(()=>null);throw new Error(typeof failure?.message==='string'?failure.message:'??? ??? ??????.');}}
+    else if(board.code==='story'&&removeThumbnail&&existingThumbnail){const removal=await fetch(`${api}/boards/story/${result.idx}/attachments/${existingThumbnail.idx}`,{method:'DELETE',credentials:'include'});if(!removal.ok)throw new Error('??? ??? ??????.');}
+    alert('게시글을 저장했습니다.');router.push(`/boards/${board.code}/${result.idx}`);router.refresh();
+  }catch(reason){setError(reason instanceof Error?reason.message:'게시글을 저장하지 못했습니다.');}finally{setBusy(false);}}
+  return <form className={`board-editor${board.code==='story'?' board-story-width':''}`} onSubmit={save} noValidate><h1>{post?'게시글 수정':'글쓰기'}</h1>{isAdmin&&<div className="board-editor-options"><label><input type="checkbox" checked={notice} onChange={event=>setNotice(event.target.checked)}/> 상단 공지</label><fieldset className="board-status-options"><legend>공개 상태</legend><label><input type="radio" name="board-status" value="published" checked={status==='published'} onChange={()=>setStatus('published')}/> 공개</label><label><input type="radio" name="board-status" value="hidden" checked={status==='hidden'} onChange={()=>setStatus('hidden')}/> 비공개</label></fieldset></div>}<label>제목<input ref={titleRef} required maxLength={200} value={title} onChange={event=>{setTitle(event.target.value);setFieldError(value=>({...value,title:""}));}}/>{fieldError.title&&<small className="board-error">{fieldError.title}</small>}</label><label>본문{board.code==='story'?<RichTextEditor editorRef={richRef} boardCode={board.code} value={body} onChange={html=>{setBody(html);setFieldError(value=>({...value,body:""}));}}/>:<textarea ref={bodyRef} required maxLength={50000} rows={16} value={body} onChange={event=>{setBody(event.target.value);setFieldError(value=>({...value,body:""}));}}/>}{fieldError.body&&<small className="board-error">{fieldError.body}</small>}</label>{board.code==='story'?<StoryMediaFields thumbnail={existingThumbnail} thumbnailFile={newThumbnail} setThumbnailFile={setNewThumbnail} removeThumbnail={removeThumbnail} setRemoveThumbnail={setRemoveThumbnail} rows={storyRows} setRows={setStoryRows} saved={savedFiles} removedIds={removedIds} setRemovedIds={setRemovedIds}/>:<><label>첨부파일 (한 번에 5개, 글마다 10개, 각 5MB 이하)<input ref={fileRef} type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" onChange={event=>{setFiles(Array.from(event.target.files??[]));setFieldError(value=>({...value,files:""}));}}/>{fieldError.files&&<small className="board-error">{fieldError.files}</small>}</label>{savedFiles.length>0&&<div className="board-saved-files">{savedFiles.map(item=><div key={item.idx}>{item.originalName}<button type="button" onClick={()=>removeFile(item.idx)}>제거</button></div>)}</div>}</>}{error&&<p role="alert" className="board-error">{error}</p>}<div className="board-actions"><button type="button" onClick={()=>router.back()}>취소</button><button type="submit" className="board-primary" disabled={busy}>{busy?'저장 중…':'저장'}</button></div></form>;
+}

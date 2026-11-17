@@ -1,17 +1,21 @@
 import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { sessionHash } from '../admin/auth/auth.service';
+import { SESSION_COOKIE, SESSION_AGE_MS, sessionHash } from './session';
+import { AuthService } from '../admin/auth/auth.service';
 import { normalizeLoginId } from '../admin/auth/login-id';
 import { hashPassword, isValidNewPassword, verifyPassword } from '../admin/auth/password';
 import { AccountRepository } from './account.repository';
 import { EmailVerificationService } from './email-verification.service';
+import { signupPolicyStatus } from './signup-policy';
 
-export const ACCOUNT_COOKIE = 'opendamoa_account_session';
-export const ACCOUNT_SESSION_AGE_MS = 8 * 60 * 60 * 1000;
+export const ACCOUNT_COOKIE = SESSION_COOKIE;
+export const ACCOUNT_SESSION_AGE_MS = SESSION_AGE_MS;
 
 @Injectable()
 export class AccountService {
-  constructor(private readonly repository: AccountRepository, private readonly emailVerification: EmailVerificationService) {}
+  constructor(private readonly repository: AccountRepository, private readonly emailVerification: EmailVerificationService, private readonly adminAuth: AuthService) {}
+
+  signupStatus() { return signupPolicyStatus('general'); }
 
   async loginIdAvailability(value: unknown) {
     const loginId = normalizeLoginId(value);
@@ -21,7 +25,7 @@ export class AccountService {
 
   async register(body: Record<string, unknown>, proofToken?: string) {
     if (body.memberType !== undefined && body.memberType !== 'general') throw new BadRequestException('일반회원 가입 요청만 허용됩니다.');
-    if (process.env.GENERAL_SIGNUP_ENABLED !== 'true' || !process.env.TERMS_POLICY_VERSION || !process.env.PRIVACY_POLICY_VERSION) throw new ServiceUnavailableException('필수 약관 문서가 준비되지 않아 회원가입을 완료할 수 없습니다.');
+    if (!this.signupStatus().available) throw new ServiceUnavailableException('필수 약관 문서가 준비되지 않아 회원가입을 완료할 수 없습니다.');
     if (body.termsAccepted !== true || body.privacyAccepted !== true) throw new BadRequestException('필수 약관에 동의해 주세요.');
     const loginId = normalizeLoginId(body.loginId);
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -36,8 +40,19 @@ export class AccountService {
     const loginId = normalizeLoginId(loginIdInput);
     if (!loginId || !password || password.length > 1024 || !['general', 'business'].includes(String(memberType))) throw new UnauthorizedException('로그인 정보가 올바르지 않습니다.');
     const account = await this.repository.findByLoginId(loginId);
+    if (account?.roleCode === 'admin') {
+      const { token, admin } = await this.adminAuth.login(loginIdInput, password);
+      return { token, account: { ...admin, memberType: null, roleCode: 'admin' } };
+    }
     const valid = account?.passwordHash ? await verifyPassword(password, account.passwordHash) : false;
-    if (!account || !['user', 'partner'].includes(account.roleCode) || account.memberType !== memberType || account.statusCode !== 'active' || !valid) throw new UnauthorizedException('로그인 정보가 올바르지 않습니다. 선택한 회원 유형과 로그인 정보를 확인해 주세요.');
+    if (!account || !['user', 'partner'].includes(account.roleCode) || account.memberType !== memberType || !valid) throw new UnauthorizedException('로그인 정보가 올바르지 않습니다. 선택한 회원 유형과 로그인 정보를 확인해 주세요.');
+    if (account.memberType === 'business') {
+      if (account.statusCode !== 'active') throw new UnauthorizedException('이용이 제한된 계정입니다. 관리자에게 문의해 주세요.');
+      const approval = await this.repository.businessApprovalStatus(account.idx);
+      if (approval === 'pending') throw new UnauthorizedException('사업자회원 승인 심사 중입니다. 승인 완료 후 로그인할 수 있습니다.');
+      if (approval === 'rejected') throw new UnauthorizedException('사업자회원 가입 신청이 반려되었습니다. 자세한 내용은 관리자에게 문의해 주세요.');
+      if (approval !== 'approved') throw new UnauthorizedException('사업자회원 승인 후 로그인할 수 있습니다.');
+    } else if (account.statusCode !== 'active') throw new UnauthorizedException('로그인 정보가 올바르지 않습니다. 선택한 회원 유형과 로그인 정보를 확인해 주세요.');
     const token = randomBytes(32).toString('base64url');
     await this.repository.createSession(account.idx, sessionHash(token), new Date(Date.now() + ACCOUNT_SESSION_AGE_MS));
     return { token, account: { userCode: account.userCode, loginId: account.loginId, displayName: account.displayName, memberType: account.memberType } };
@@ -46,8 +61,9 @@ export class AccountService {
   async current(token: string | undefined) {
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new UnauthorizedException();
     const account = await this.repository.findSession(sessionHash(token));
-    if (!account || !['user', 'partner'].includes(account.roleCode) || account.statusCode !== 'active') throw new UnauthorizedException();
-    return { userIdx: account.idx, userCode: account.userCode, loginId: account.loginId, displayName: account.displayName, memberType: account.memberType };
+    if (!account || !['user', 'partner', 'admin'].includes(account.roleCode) || account.statusCode !== 'active') throw new UnauthorizedException();
+    if (account.memberType === 'business' && await this.repository.businessApprovalStatus(account.idx) !== 'approved') throw new UnauthorizedException();
+    return { userIdx: account.idx, userCode: account.userCode, loginId: account.loginId, displayName: account.displayName, memberType: account.memberType, roleCode: account.roleCode };
   }
 
   async logout(token: string | undefined) { if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) await this.repository.deleteSession(sessionHash(token)); }

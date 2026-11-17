@@ -18,7 +18,10 @@ export class SocialRepository {
   }
 
   async createLinkedSession(userIdx: number, tokenHash: string, expiresAt: Date): Promise<void> {
-    await sql`INSERT INTO account_sessions (user_idx, token_hash, expires_at) VALUES (${userIdx}, ${tokenHash}, ${expiresAt})`.execute(this.database.db);
+    await this.database.db.transaction().execute(async trx => {
+      await sql`INSERT INTO account_sessions (user_idx, token_hash, expires_at) VALUES (${userIdx}, ${tokenHash}, ${expiresAt})`.execute(trx);
+      await sql`UPDATE users SET last_login_at = NOW(6) WHERE idx = ${userIdx}`.execute(trx);
+    });
   }
 
   async createPending(tokenHash: string, identity: VerifiedSocialIdentity, expiresAt: Date): Promise<void> {
@@ -42,6 +45,7 @@ export class SocialRepository {
       const userIdx = Number(created.insertId);
       await sql`INSERT INTO user_social_accounts (user_idx, provider, provider_user_id) VALUES (${userIdx}, ${pending.provider}, ${pending.providerUserId})`.execute(trx);
       await sql`INSERT INTO account_sessions (user_idx, token_hash, expires_at) VALUES (${userIdx}, ${sessionHashValue}, ${sessionExpiresAt})`.execute(trx);
+      await sql`UPDATE users SET last_login_at = NOW(6) WHERE idx = ${userIdx}`.execute(trx);
       await sql`DELETE FROM pending_social_auth WHERE idx = ${pending.idx}`.execute(trx);
       return { userCode, loginId: input.loginId, displayName: input.displayName };
     }));

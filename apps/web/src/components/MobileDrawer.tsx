@@ -2,43 +2,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
-import { publicNavigation } from '../config/publicNavigation';
+import type { NavigationItem } from '../config/publicNavigation';
 
-export function MobileDrawer({ open, onClose, onRegister }: { open: boolean; onClose: (restoreFocus?: boolean) => void; onRegister: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+type Member = { displayName: string; loginId: string; memberType: 'general' | 'business' | null; roleCode: string; canManage: boolean };
+export function MobileDrawer({ navigation, open, onClose, onRegister, account, sessionError, onLogout, loggingOut, logoutError }: { navigation: NavigationItem[]; open: boolean; onClose: (restoreFocus?: boolean) => void; onRegister: (event: MouseEvent<HTMLAnchorElement>) => void; account: Member | null | undefined; sessionError: boolean; onLogout: () => void; loggingOut: boolean; logoutError: string }) {
   const [mounted, setMounted] = useState(false);
-  const [account, setAccount] = useState<{ displayName: string } | null | undefined>(undefined);
-  const [authError, setAuthError] = useState('');
-  const [loggingOut, setLoggingOut] = useState(false);
   const layerRef = useRef<HTMLDivElement>(null);
   const firstLink = useRef<HTMLAnchorElement>(null);
   const pathname = usePathname();
 
   useEffect(() => { setMounted(true); }, []);
-  useEffect(() => {
-    if (!open) { setAccount(undefined); setAuthError(''); return; }
-    const controller = new AbortController();
-    const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
-    void fetch(`${api}/account/auth/me`, { credentials: 'include', cache: 'no-store', signal: controller.signal })
-      .then(async response => {
-        if (controller.signal.aborted) return;
-        if (response.status === 401) { setAccount(null); setAuthError(''); return; }
-        if (!response.ok) throw new Error();
-        setAccount(await response.json() as { displayName: string }); setAuthError('');
-      })
-      .catch(() => { if (!controller.signal.aborted) { setAccount(undefined); setAuthError('로그인 상태를 확인할 수 없습니다.'); } });
-    return () => controller.abort();
-  }, [open]);
-  async function logout() {
-    if (loggingOut) return;
-    setLoggingOut(true); setAuthError('');
-    try {
-      const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
-      const response = await fetch(`${api}/account/auth/logout`, { method: 'POST', credentials: 'include' });
-      if (!response.ok) throw new Error();
-      setAccount(null); onClose(false); window.location.assign('/');
-    } catch { setAuthError('로그아웃하지 못했습니다. 다시 시도해 주세요.'); }
-    finally { setLoggingOut(false); }
-  }
   useEffect(() => {
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
@@ -64,10 +37,10 @@ export function MobileDrawer({ open, onClose, onRegister }: { open: boolean; onC
     <div className="mobile-drawer-overlay" onClick={() => onClose()} />
     <button type="button" className="mobile-drawer-close" aria-label="메뉴 닫기" onClick={() => onClose()}>×</button>
     <div id="mobile-navigation" className="mobile-drawer" role="dialog" aria-modal={open} aria-label="모바일 메뉴" inert={!open}>
-      <nav className="mobile-drawer-menu" aria-label="주 메뉴">{publicNavigation.map((item, index) => <a ref={index === 0 ? firstLink : undefined} key={item.href} href={item.href} onClick={() => onClose(false)} aria-current={pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'page' : undefined} className={`mobile-drawer-link ${pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'is-active' : ''}`}>{item.label}</a>)}</nav>
-      <div className="mobile-drawer-bottom">{account === null ? <div className="mobile-drawer-auth-actions"><a className="mobile-drawer-auth-link" href="/login" onClick={() => onClose(false)}>로그인</a><a className="mobile-drawer-auth-link" href="/signup" onClick={() => onClose(false)}>일반회원 가입</a><a className="mobile-drawer-auth-link" href="/signup/business" onClick={() => onClose(false)}>사업자회원 가입</a></div> : account ? <div className="mobile-drawer-auth-actions"><a className="mobile-drawer-auth-link" href="/mypage" onClick={() => onClose(false)}>마이페이지</a><button type="button" className="mobile-drawer-auth-link" disabled={loggingOut} onClick={logout}>로그아웃</button></div> : <p className="mobile-drawer-auth-status" role="status">{authError || '로그인 상태 확인 중…'}</p>}
-        {authError && account !== undefined && <p className="mobile-drawer-auth-status" role="alert">{authError}</p>}
-        <a href="/register-business" className="mobile-drawer-register" onClick={event => { onRegister(event); onClose(false); }}>업체 등록</a></div>
+      <nav className="mobile-drawer-menu" aria-label="주 메뉴">{navigation.map((item, index) => <div key={item.href}><a ref={index === 0 ? firstLink : undefined} href={item.href} onClick={() => onClose(false)} aria-current={pathname === item.href || pathname.startsWith(`${item.href}/`) || !!item.children?.some(child => pathname === child.href || pathname.startsWith(`${child.href}/`)) ? 'page' : undefined} className={`mobile-drawer-link ${pathname === item.href || pathname.startsWith(`${item.href}/`) || !!item.children?.some(child => pathname === child.href || pathname.startsWith(`${child.href}/`)) ? 'is-active' : ''}`}>{item.label}{!!item.isEvent && <span className="navigation-event">EVENT</span>}</a>{item.children?.map(child => <a key={child.href} href={child.href} onClick={() => onClose(false)} aria-current={pathname === child.href ? 'page' : undefined} className={`mobile-drawer-link mobile-drawer-child ${pathname === child.href ? 'is-active' : ''}`}>{child.label}{!!child.isEvent && <span className="navigation-event">EVENT</span>}</a>)}</div>)}</nav>
+      <div className="mobile-drawer-bottom">{account === null ? <div className="mobile-drawer-auth-actions"><a className="mobile-drawer-auth-link" href="/login" onClick={() => onClose(false)}>로그인</a><a className="mobile-drawer-auth-link" href="/signup" onClick={() => onClose(false)}>일반회원 가입</a><a className="mobile-drawer-auth-link" href="/signup/business" onClick={() => onClose(false)}>사업자회원 가입</a></div> : account ? <div className="mobile-drawer-auth-actions"><div className="mobile-drawer-account"><strong>{account.displayName || account.loginId}</strong><span>{account.roleCode === 'admin' ? '관리자' : account.memberType === 'business' ? '사업자회원' : '일반회원'}</span></div>{account.roleCode === 'admin' ? <a className="mobile-drawer-auth-link" href="/odadmin" onClick={() => onClose(false)}>관리자 페이지</a> : <a className="mobile-drawer-auth-link" href="/mypage" onClick={() => onClose(false)}>마이페이지</a>}{account.canManage && <a className="mobile-drawer-auth-link" href="/mypage?tab=business" onClick={() => onClose(false)}>내 업체 관리</a>}<button type="button" className="mobile-drawer-auth-link" disabled={loggingOut} onClick={onLogout}>로그아웃</button></div> : <p className="mobile-drawer-auth-status" role="status">{sessionError ? '로그인 상태를 확인할 수 없습니다.' : '로그인 상태 확인 중…'}</p>}
+        {logoutError && account && <p className="mobile-drawer-auth-status" role="alert">{logoutError}</p>}
+        <a href="/mypage?tab=business&action=create" className="mobile-drawer-register" onClick={event => { onRegister(event); onClose(false); }}>업체 무료 등록</a></div>
     </div>
   </div>, document.body);
 }

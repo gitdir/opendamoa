@@ -6,9 +6,9 @@ import './signup-email-verification.css';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 type Purpose = 'general' | 'business' | 'social';
-type Props = { email: string; onEmailChange: (value: string) => void; onVerifiedChange: (value: boolean) => void; purpose: Purpose; id: string };
+type Props = { email: string; onEmailChange: (value: string) => void; onVerifiedChange: (value: boolean) => void; purpose: Purpose; id: string; error?: string };
 
-export function SignupEmailVerification({ email, onEmailChange, onVerifiedChange, purpose, id }: Props) {
+export function SignupEmailVerification({ email, onEmailChange, onVerifiedChange, purpose, id, error }: Props) {
   const [code, setCode] = useState('');
   const [sentEmail, setSentEmail] = useState('');
   const [verified, setVerified] = useState(false);
@@ -94,8 +94,9 @@ export function SignupEmailVerification({ email, onEmailChange, onVerifiedChange
   const cooldown = Math.max(0, Math.ceil((resendAt - now) / 1000));
   return <div className="signup-email-verification">
     <label htmlFor={id} className="signup-email-label">이메일 <span className="signup-required">*</span></label>
-    <div className="signup-email-row"><input id={id} type="email" autoComplete="email" required maxLength={255} disabled={busy} value={email} onChange={event => changeEmail(event.target.value)} placeholder="이메일 주소를 입력하세요" /><button type="button" disabled={busy || verified || (Boolean(sentEmail) && cooldown > 0)} onClick={send}>{sentEmail ? '인증코드 재발송' : '인증코드 발송'}</button></div>
-    {sentEmail && !verified && <><div className="signup-email-row"><input aria-label="인증코드 6자리" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="인증코드 6자리 입력" /><button type="button" disabled={busy || code.length !== 6 || remaining === 0} onClick={verify}>인증확인</button></div><p className="signup-email-timer" role="timer">남은 시간 {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}{cooldown > 0 ? ` · 재발송 ${cooldown}초 후` : ''}</p></>}
-    {message && <SignupFeedback className="signup-email-message" status={messageStatus}>{message}</SignupFeedback>}
+    <div className="signup-email-row"><input id={id} type="email" autoComplete="email" required maxLength={255} disabled={busy} aria-invalid={Boolean(error)} value={email} onChange={event => changeEmail(event.target.value)} placeholder="이메일 주소를 입력하세요" /><button type="button" disabled={busy || verified || (Boolean(sentEmail) && cooldown > 0)} onClick={send}>{sentEmail ? '인증코드 재발송' : '인증코드 발송'}</button></div>
+    {error && <SignupFeedback className="signup-email-message" status="error">{error}</SignupFeedback>}
+    {sentEmail && !verified && <><div className="signup-email-row"><input id={`${id}-code`} aria-label="인증코드 6자리" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="인증코드 6자리 입력" /><button type="button" disabled={busy || code.length !== 6 || remaining === 0} onClick={verify}>인증확인</button></div><p className="signup-email-timer" role="timer">남은 시간 {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}{cooldown > 0 ? ` · 재발송 ${cooldown}초 후` : ''}</p></>}
+    {message && !error && <SignupFeedback className="signup-email-message" status={messageStatus}>{message}</SignupFeedback>}
   </div>;
 }

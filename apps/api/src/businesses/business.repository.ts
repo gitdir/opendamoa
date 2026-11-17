@@ -3,12 +3,16 @@ import { sql, type RawBuilder } from 'kysely';
 import { DatabaseService } from '../database/database.service';
 import type { ListFilters, PublicBusiness, PublicCategory, PublicImage, PublicPortfolio, SignFilterOptions } from './business.types';
 import { SIGN_PRODUCTION_TYPES } from './sign-filters';
+import { RegionRepository } from '../regions/region.repository';
+import { activePaid, publicListOrder, seoulRankingDay } from './public-list-order';
 
 type BusinessRow = {
   idx: number; businessCode: string; legacySign: number; name: string; description: string | null;
+  isPaid?: number;
+  serviceRegions: unknown;
   postcode: string | null; address: string | null; addressDetail: string | null;
   latitude: string | null; longitude: string | null; kakaoPlaceId: string | null;
-  phone: string | null; email: string | null; websiteUrl: string | null;
+  phone: string | null; email: string | null; websiteUrl: string | null; snsLinks: unknown;
 };
 type ServiceRow = { businessIdx: number; name: string };
 type CategoryRow = PublicCategory & { businessIdx: number };
@@ -24,13 +28,16 @@ function escapeLike(value: string): string { return value.replace(/[!%_]/g, char
 
 @Injectable()
 export class BusinessRepository {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly database: DatabaseService, private readonly regionCatalog: RegionRepository) {}
 
   private conditions(filters: ListFilters): RawBuilder<unknown> {
     const parts: RawBuilder<unknown>[] = [PUBLIC_BUSINESS_CONDITION];
     // 카테고리 연결이 없는 이관 간판업체는 검증된 원본 매핑으로만 분류한다.
     if (filters.legacySign) parts.push(LEGACY_SIGN_EXISTS);
-    if (filters.category) parts.push(sql`EXISTS (SELECT 1 FROM business_categories bc JOIN categories c ON c.idx = bc.category_idx WHERE bc.business_idx = b.idx AND c.code = ${filters.category} AND c.status_code = 'active')`);
+    if (filters.categories?.length) {
+      const categoryMatch = sql`EXISTS (SELECT 1 FROM business_categories bc JOIN categories c ON c.idx = bc.category_idx WHERE bc.business_idx = b.idx AND c.code IN (${sql.join(filters.categories)}) AND c.status_code = 'active')`;
+      parts.push(filters.categories.includes('signs') ? sql`(${categoryMatch} OR ${LEGACY_SIGN_EXISTS})` : categoryMatch);
+    }
     if (filters.productionTypes?.length) {
       // 여러 제작종류는 OR로 묶고, 각 업체는 EXISTS로 한 번만 세어 페이지 수를 정확히 유지한다.
       const known = SIGN_PRODUCTION_TYPES.filter(type => type !== '기타');
@@ -49,36 +56,36 @@ export class BusinessRepository {
   }
 
   async signFilters(): Promise<SignFilterOptions> {
-    const result = await sql<{ address: string | null }>`SELECT DISTINCT b.address FROM businesses b WHERE ${PUBLIC_BUSINESS_CONDITION} AND ${LEGACY_SIGN_EXISTS} AND b.address IS NOT NULL`.execute(this.database.db);
-    const regions = new Map<string, Set<string>>();
-    for (const { address } of result.rows) {
-      const [region, district] = (address ?? '').trim().split(/\s+/);
-      if (!region) continue;
-      if (!regions.has(region)) regions.set(region, new Set());
-      if (district && /[시군구]$/.test(district)) regions.get(region)!.add(district);
-    }
-    return { regions: [...regions].sort(([a], [b]) => a.localeCompare(b, 'ko')).map(([name, districts]) => ({ name, districts: [...districts].sort((a, b) => a.localeCompare(b, 'ko')) })), productionTypes: [...SIGN_PRODUCTION_TYPES] };
+    return { regions: await this.regionCatalog.regions(), productionTypes: [...SIGN_PRODUCTION_TYPES] };
   }
 
+  async regions(): Promise<Array<{ name: string; districts: string[] }>> {
+    return this.regionCatalog.regions();
+  }
+  async resolveSearchRegion(value: string): Promise<string> {
+    const match = (await this.regionCatalog.regions()).find(item => [item.code,item.name,item.displayName,...item.aliases].includes(value));
+    return match?.name ?? value;
+  }
   async list(filters: ListFilters): Promise<{ rows: BusinessRow[]; total: number }> {
     const where = this.conditions(filters);
     const count = await sql<{ total: number }>`SELECT COUNT(*) AS total FROM businesses b WHERE ${where}`.execute(this.database.db);
     const offset = (filters.page - 1) * filters.pageSize;
-    const rows = await sql<BusinessRow>`SELECT b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, b.name, b.description, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl FROM businesses b WHERE ${where} ORDER BY b.idx DESC LIMIT ${filters.pageSize} OFFSET ${offset}`.execute(this.database.db);
+    const order=publicListOrder('business',seoulRankingDay());
+    const rows = await sql<BusinessRow>`SELECT b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, ${activePaid} AS isPaid, b.name, b.description, b.service_regions AS serviceRegions, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl, b.sns_links AS snsLinks FROM businesses b WHERE ${where} ORDER BY ${order} LIMIT ${filters.pageSize} OFFSET ${offset}`.execute(this.database.db);
     return { rows: rows.rows, total: Number(count.rows[0]?.total ?? 0) };
   }
 
   async findByCode(code: string): Promise<BusinessRow | null> {
-    const result = await sql<BusinessRow>`SELECT b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, b.name, b.description, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl FROM businesses b WHERE ${PUBLIC_BUSINESS_CONDITION} AND b.business_code = ${code} LIMIT 1`.execute(this.database.db);
+    const result = await sql<BusinessRow>`SELECT b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, b.name, b.description, b.service_regions AS serviceRegions, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl, b.sns_links AS snsLinks FROM businesses b WHERE ${PUBLIC_BUSINESS_CONDITION} AND b.business_code = ${code} LIMIT 1`.execute(this.database.db);
     return result.rows[0] ?? null;
   }
 
   async listPublicPortfolios(businessIdx: number): Promise<PublicPortfolio[]> {
-    const rows = (await sql<PortfolioRow>`SELECT p.idx, p.title, p.description FROM business_portfolios p JOIN businesses b ON b.idx = p.business_idx WHERE p.business_idx = ${businessIdx} AND p.visibility_status = 'published' AND ${PUBLIC_BUSINESS_CONDITION} ORDER BY p.display_order, p.idx`.execute(this.database.db)).rows;
+    const rows = (await sql<PortfolioRow & {customerName:string|null;customerIndustry:string|null;quoteAmount:number|null;customerAddress:string|null;customerAddressDetail:string|null;styleTags:string|null}>`SELECT p.idx,p.title,p.description,p.customer_name AS customerName,p.customer_industry AS customerIndustry,p.quote_amount AS quoteAmount,p.customer_address AS customerAddress,p.customer_address_detail AS customerAddressDetail,p.style_tags AS styleTags FROM business_portfolios p JOIN businesses b ON b.idx = p.business_idx WHERE p.business_idx = ${businessIdx} AND p.visibility_status = 'published' AND ${PUBLIC_BUSINESS_CONDITION} ORDER BY p.display_order, p.idx`.execute(this.database.db)).rows;
     if (!rows.length) return [];
     const ids = sql.join(rows.map(row => sql`${row.idx}`));
-    const images = (await sql<PortfolioImageRow>`SELECT portfolio_idx AS portfolioIdx, image_url AS url, alt_text AS altText, display_order AS displayOrder FROM business_portfolio_images WHERE portfolio_idx IN (${ids}) ORDER BY display_order, idx`.execute(this.database.db)).rows;
-    return rows.map(row => ({ title: row.title, description: row.description, images: images.filter(image => image.portfolioIdx === row.idx).map(({ portfolioIdx: _portfolioIdx, ...image }) => image) }));
+    const images = (await sql<PortfolioImageRow & {representative:number}>`SELECT portfolio_idx AS portfolioIdx, image_url AS url, alt_text AS altText, display_order AS displayOrder,is_representative AS representative FROM business_portfolio_images WHERE portfolio_idx IN (${ids}) ORDER BY is_representative DESC,display_order,idx`.execute(this.database.db)).rows;
+    return rows.map(row => ({ title:row.title,description:row.description,customerName:row.customerName,customerIndustry:row.customerIndustry,quoteAmount:row.quoteAmount,customerAddress:row.customerAddress,customerAddressDetail:row.customerAddressDetail,styleTags:typeof row.styleTags==='string'?JSON.parse(row.styleTags) as string[]:row.styleTags??[],images:images.filter(image=>image.portfolioIdx===row.idx).map(({portfolioIdx:_portfolioIdx,...image})=>image) }));
   }
 
   // 한 페이지의 관계 데이터를 종류별로 한 번씩 읽어 업체별 반복 쿼리를 피한다.
@@ -92,19 +99,28 @@ export class BusinessRepository {
       sql<ImageRow>`SELECT business_idx AS businessIdx, image_url AS url, alt_text AS altText, image_role AS role, display_order AS displayOrder FROM business_images WHERE business_idx IN (${keys}) ORDER BY CASE WHEN image_role = 'representative' THEN 0 ELSE 1 END, display_order, idx`.execute(this.database.db),
     ]);
     return rows.map(row => {
+      let storedRegions: unknown = row.serviceRegions;
+      if (typeof storedRegions === 'string') { try { storedRegions = JSON.parse(storedRegions); } catch { storedRegions = []; } }
       const ownImages = images.rows.filter(image => image.businessIdx === row.idx).map(({ businessIdx: _businessIdx, ...image }) => image);
       const item: PublicBusiness = {
-        businessCode: row.businessCode, legacySign: Boolean(row.legacySign), name: row.name, description: row.description,
+        businessCode: row.businessCode, legacySign: Boolean(row.legacySign), isPaid: Boolean(row.isPaid), name: row.name, description: row.description,
+        serviceRegions: Array.isArray(storedRegions) ? storedRegions.filter((region): region is string => typeof region === 'string') : [],
         location: { postcode: row.postcode, address: row.address },
         representativeImage: ownImages[0] ?? null,
         services: services.rows.filter(service => service.businessIdx === row.idx).map(service => service.name),
         categories: categories.rows.filter(category => category.businessIdx === row.idx).map(({ businessIdx: _businessIdx, ...category }) => category),
-        contact: { phone: row.phone, email: null, websiteUrl: null },
+        contact: { phone: row.phone, email: null, websiteUrl: null, links: [] },
       };
       if (detail) {
         item.location = { ...item.location, addressDetail: row.addressDetail, latitude: row.latitude, longitude: row.longitude, kakaoPlaceId: row.kakaoPlaceId };
         item.images = ownImages;
-        item.contact = { phone: row.phone, email: row.email, websiteUrl: row.websiteUrl };
+        let storedLinks: unknown = row.snsLinks;
+        if (typeof storedLinks === 'string') { try { storedLinks = JSON.parse(storedLinks); } catch { storedLinks = []; } }
+        const links = [...new Set([...(row.websiteUrl ? [row.websiteUrl] : []), ...(Array.isArray(storedLinks) ? storedLinks : [])].filter((link): link is string => {
+          if (typeof link !== 'string') return false;
+          try { const url = new URL(link); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password; } catch { return false; }
+        }))].slice(0, 5);
+        item.contact = { phone: row.phone, email: row.email, websiteUrl: links[0] ?? null, links };
       }
       return item;
     });

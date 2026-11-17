@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./layout.css";
 @import "./home.css";
+@import "./pagination.css";
 @import "./match.css";
 @import "./search.css";
 @import "./business-detail.css";

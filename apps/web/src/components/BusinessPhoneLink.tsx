@@ -5,7 +5,7 @@ import { phoneHref } from '../lib/businessApi';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
-export function BusinessPhoneLink({ code, phone, className, children }: { code: string; phone: string; className: string; children: ReactNode }) {
+export function BusinessPhoneLink({ code, phone, className, children, source = 'business_list' }: { code: string; phone: string; className: string; children: ReactNode; source?: 'business_list' | 'business_detail' | 'portfolio_detail' | 'minihome' }) {
   const href = phoneHref(phone);
   if (!href) return <span className={className}>{children}</span>;
   function record() {
@@ -13,7 +13,7 @@ export function BusinessPhoneLink({ code, phone, className, children }: { code: 
     void fetch(`${api}/businesses/${code}/events`, {
       method: 'POST', credentials: 'include', keepalive: true,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ eventType: 'phone_click', eventId: crypto.randomUUID() }),
+      body: JSON.stringify({ eventType: 'phone_click', source, eventId: crypto.randomUUID() }),
     }).catch(() => undefined);
   }
   return <a href={href} onClick={record} className={className}>{children}</a>;

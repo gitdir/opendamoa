@@ -30,3 +30,13 @@ export function signupVerificationEmail(code: string) {
 </table></td></tr></table></body></html>`;
   return { subject, text, html, logoUrl };
 }
+
+export function businessApprovalEmail() {
+  const siteUrl = publicSiteUrl();
+  const loginUrl = new URL('/login?type=business', siteUrl).href;
+  const logoUrl = new URL(logoPath, siteUrl).href;
+  const subject = '[오픈다모아] 사업자회원 승인이 완료되었습니다';
+  const text = `사업자회원 승인이 완료되었습니다\n\n사업자회원 가입 신청이 승인되었습니다. 이제 사업자회원으로 로그인할 수 있습니다.\n\n사업자회원 로그인: ${loginUrl}\n\n${siteName} · 이 메일은 자동으로 발송되었습니다.`;
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;background:#f5f7fb;font-family:Arial,'Malgun Gothic',sans-serif;color:${navy};"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f7fb;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border:1px solid #e0e7f0;border-radius:14px;"><tr><td style="padding:32px 32px 0;"><a href="${siteUrl}"><img src="${logoUrl}" width="160" height="42" alt="${siteName}" style="display:block;border:0;"></a></td></tr><tr><td style="padding:28px 32px 0;font-size:24px;line-height:1.4;font-weight:700;color:${navy};">사업자회원 승인이 완료되었습니다</td></tr><tr><td style="padding:14px 32px 0;font-size:15px;line-height:1.8;color:#475569;">사업자회원 가입 신청이 승인되었습니다.<br>이제 사업자회원으로 로그인할 수 있습니다.</td></tr><tr><td style="padding:28px 32px 36px;"><a href="${loginUrl}" style="display:inline-block;padding:13px 24px;border-radius:8px;background:${red};color:#fff;font-size:15px;font-weight:700;text-decoration:none;">사업자회원 로그인</a></td></tr><tr><td style="padding:20px 32px;border-top:1px solid #e9eef5;font-size:12px;color:#64748b;">${siteName} · 이 메일은 자동으로 발송되었습니다.</td></tr></table></td></tr></table></body></html>`;
+  return { subject, text, html, logoUrl, loginUrl };
+}

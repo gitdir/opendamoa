@@ -8,6 +8,8 @@ import { BusinessModule } from './businesses/business.module';
 import { CategoryModule } from './categories/category.module';
 import { AdminModule } from './admin/admin.module';
 import { ManagementModule } from './management/management.module';
+import { BoardModule } from './boards/board.module';
+import { SitemapModule } from './sitemap/sitemap.module';
 
 @Controller('health')
 class HealthController {
@@ -26,7 +28,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true, envFilePath: join(__dirname, '../.env'), validate: validateEnvironment }), DatabaseModule, BusinessModule, CategoryModule, AdminModule, ManagementModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true, envFilePath: join(__dirname, '../.env'), validate: validateEnvironment }), DatabaseModule, BusinessModule, CategoryModule, AdminModule, ManagementModule, BoardModule, SitemapModule],
   controllers: [HealthController],
 })
 export class AppModule {}

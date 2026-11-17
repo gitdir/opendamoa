@@ -1,0 +1,58 @@
+.admin-portfolio-board .admin-business-heading { align-items:center; }
+.admin-portfolio-board .admin-business-heading .admin-primary { flex:none; height:40px; }
+.admin-business-filters.admin-portfolio-filters { grid-template-columns:minmax(180px,2fr) minmax(130px,1.2fr) minmax(140px,1.2fr) minmax(95px,.8fr) 80px 80px; gap:8px; }
+.admin-portfolio-count { margin:-8px 0 16px; color:#64748b; font-size:13px; }
+.admin-portfolio-board .admin-business-grid { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.admin-portfolio-card { display:flex; flex-direction:column; }
+.admin-portfolio-card .admin-business-image { position:relative; width:100%; aspect-ratio:1/1; }
+.admin-portfolio-card .admin-business-image img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; }
+.admin-portfolio-card .admin-business-card-body { display:flex; flex:1; flex-direction:column; gap:7px; }
+.admin-portfolio-card .admin-business-card-actions { margin-top:auto; padding-top:10px; }
+.admin-portfolio-status { color:#64748b; }
+.admin-portfolio-message { margin-bottom:12px; color:#176334; }
+.admin-portfolio-error { margin-bottom:12px; color:#b91c35; }
+.admin-portfolio-error button { text-decoration:underline; cursor:pointer; }
+.admin-portfolio-board .admin-business-modal-content { overflow:auto; padding:22px; }
+.admin-portfolio-board .admin-form textarea { min-height:90px; }
+.admin-portfolio-board .admin-form input:not([type="checkbox"]),.admin-portfolio-board .admin-form select { min-height:40px; height:40px; }
+.admin-portfolio-board .admin-portfolio-edit-modal { width:min(900px,100%); }
+.admin-portfolio-edit-form { gap:20px; }
+.admin-portfolio-edit-section { min-width:0; padding:28px 30px; border:1px solid #dce5ef; border-radius:17px; background:#fff; }
+.admin-portfolio-edit-section h3 { margin:0 0 22px; padding-bottom:16px; border-bottom:1px solid #e7ebf1; color:#142342; font-size:20px; font-weight:750; }
+.admin-portfolio-edit-section h3 small { margin-left:8px; color:#718096; font-size:12px; font-weight:400; }
+.admin-portfolio-edit-fields { display:grid; gap:22px; }
+.admin-portfolio-edit-form .admin-portfolio-edit-fields label { display:block; min-width:0; color:#142342; font-size:14px; font-weight:650; }
+.admin-portfolio-edit-fields label>input,.admin-portfolio-edit-fields label>select,.admin-portfolio-edit-fields label>.postcode-search-row { margin-top:8px; }
+.admin-portfolio-edit-fields label>select { display:block; }
+.admin-portfolio-edit-fields label>small { display:block; margin-top:7px; color:#718096; font-size:12px; font-weight:400; line-height:1.6; }
+.admin-portfolio-edit-fields label>small.admin-portfolio-error { color:#b91c35; }
+.admin-portfolio-required { color:#ed174c; }
+.admin-portfolio-edit-three,.admin-portfolio-edit-two { display:grid; gap:22px; min-width:0; }
+.admin-portfolio-edit-three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.admin-portfolio-edit-two { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.admin-portfolio-edit-fields>label:first-child select,.admin-portfolio-edit-fields>label:last-child select { width:max-content; max-width:100%; }
+.admin-portfolio-edit-form .postcode-search-row button { height:40px; min-height:40px; }
+.admin-portfolio-edit-styles { display:flex; flex-wrap:wrap; gap:8px; }
+.admin-portfolio-edit-styles button { min-height:38px; padding:7px 14px; border:1px solid #d1dbe8; border-radius:999px; background:#f8fafc; color:#344766; font-size:13px; cursor:pointer; }
+.admin-portfolio-edit-styles button.is-selected { border-color:#e21b3c; background:#fff1f3; color:#c81935; font-weight:700; }
+.admin-portfolio-edit-form .admin-portfolio-edit-section>textarea { min-height:160px; line-height:1.55; }
+.admin-portfolio-edit-images { position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; }
+.admin-portfolio-edit-image { min-width:0; }
+.admin-portfolio-edit-thumbnail,.admin-portfolio-edit-add { position:relative; display:flex; width:100%; aspect-ratio:4/3; align-items:center; justify-content:center; overflow:hidden; border:1px dashed #aebbd0; border-radius:8px; background:#f8fafc; }
+.admin-portfolio-edit-thumbnail img { width:100%; height:100%; object-fit:cover; }
+.admin-portfolio-edit-thumbnail>span { position:absolute; top:5px; left:5px; padding:3px 6px; border-radius:5px; background:#b51f38; color:#fff; font-size:11px; }
+.admin-portfolio-edit-image-actions { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:6px; margin-top:6px; }
+.admin-portfolio-edit-image-actions button,.admin-portfolio-edit-add button { min-width:0; min-height:32px; padding:0 5px; border:1px solid #dce6f2; border-radius:6px; background:#fff; color:#172849; font-size:12px; white-space:nowrap; cursor:pointer; }
+.admin-portfolio-edit-image-actions button.is-representative { border-color:#f4c4cd; background:#fff2f4; color:#b51f38; }
+.admin-portfolio-edit-image-actions button:last-child { border-color:#f0d5db; color:#b51f38; }
+.admin-portfolio-edit-image-actions button:disabled { cursor:default; }
+.admin-portfolio-edit-add { flex-direction:column; gap:7px; color:#52617b; }
+.admin-portfolio-edit-add>span { font-size:24px; }
+.admin-portfolio-board .admin-portfolio-edit-form input.admin-portfolio-edit-file { position:absolute; width:1px; height:1px; min-height:0; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); border:0; }
+.admin-portfolio-edit-actions { position:sticky; bottom:0; z-index:1; padding:14px 0 0; background:#fff; }
+@media(max-width:800px) { .admin-portfolio-edit-three,.admin-portfolio-edit-two { grid-template-columns:1fr; } .admin-portfolio-edit-images { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:650px) { .admin-portfolio-edit-section { padding:20px 16px; } .admin-portfolio-edit-section h3 { font-size:18px; } .admin-portfolio-edit-images { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:1100px) { .admin-business-filters.admin-portfolio-filters { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:1240px) { .admin-portfolio-board .admin-business-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:650px) { .admin-business-filters.admin-portfolio-filters { grid-template-columns:1fr; } .admin-portfolio-board .admin-business-heading { align-items:stretch; flex-direction:column; } }
+@media(max-width:650px) { .admin-portfolio-board .admin-business-grid { grid-template-columns:1fr; } }

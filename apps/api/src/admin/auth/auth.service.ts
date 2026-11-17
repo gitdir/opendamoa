@@ -1,12 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { AuthRepository } from './auth.repository';
 import { verifyPassword } from './password';
 import { normalizeLoginId } from './login-id';
+import { SESSION_COOKIE, SESSION_AGE_MS, sessionHash } from '../../account/session';
 
-export const SESSION_COOKIE = 'opendamoa_admin_session';
-export const SESSION_AGE_MS = 8 * 60 * 60 * 1000;
-export const sessionHash = (token: string) => createHash('sha256').update(token).digest('hex');
+export { SESSION_COOKIE, SESSION_AGE_MS, sessionHash } from '../../account/session';
 const DUMMY_PASSWORD_HASH = `scrypt:${'0'.repeat(32)}:${'0'.repeat(128)}`;
 
 @Injectable()

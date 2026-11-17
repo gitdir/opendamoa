@@ -1,0 +1,7 @@
+.toss-consult-modal-backdrop { position:fixed; inset:0; z-index:130; display:grid; place-items:center; padding:16px; background:rgba(8,20,45,.65); }
+.toss-consult-modal { position:relative; width:min(100%,620px); max-height:calc(100dvh - 32px); overflow:auto; border-radius:16px; background:#fff; }
+.toss-consult-modal-close { position:absolute; z-index:1; top:18px; right:18px; display:grid; place-items:center; width:36px; height:36px; padding:0; border:0; border-radius:50%; background:#f3f5f9; color:#172b4d; cursor:pointer; transition:background-color .2s,color .2s; }
+.toss-consult-modal-close svg { display:block; width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+.toss-consult-modal-close:hover { background:#fff0f3; color:#ed174c; }
+.toss-consult-modal-close:focus-visible { outline:2px solid #ed174c; outline-offset:2px; }
+.toss-consult-modal .odtoss-landing .consult-card { box-shadow:none; border:0; }

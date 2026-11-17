@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { SignupAgreements, requiredPolicyDocumentsAvailable } from '../../../components/SignupAgreements';
+import { SignupAgreements } from '../../../components/SignupAgreements';
 import { SignupEmailVerification } from '../../../components/SignupEmailVerification';
 import { SignupFeedback, type SignupFeedbackStatus } from '../../../components/SignupFeedback';
 import '../login/login.css';
@@ -36,6 +36,7 @@ export default function SignupPage() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
+  const [signupStatus, setSignupStatus] = useState({ available: false, draftMode: false });
   const [submitting, setSubmitting] = useState(false);
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -44,6 +45,26 @@ export default function SignupPage() {
   const [idMessage, setIdMessage] = useState('');
   const [idStatus, setIdStatus] = useState<SignupFeedbackStatus>('neutral');
   const idCheckRequest = useRef(0);
+  const submittingRef = useRef(false);
+  const alertingRef = useRef(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  function clearField(key: string) { setFieldErrors(current => ({ ...current, [key]: '' })); }
+  function showFieldError(key: string, message: string, target: string) {
+    if (key === 'loginId') { setIdStatus('error'); setIdMessage(message); }
+    else setFieldErrors(current => ({ ...current, [key]: message }));
+    showAlert(message, target);
+  }
+  function showAlert(message: string, target: string) {
+    if (alertingRef.current) return;
+    alertingRef.current = true;
+    window.alert(message);
+    window.requestAnimationFrame(() => {
+      const element = document.getElementById(target);
+      element?.focus(); element?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      window.setTimeout(() => { alertingRef.current = false; }, 500);
+    });
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,6 +73,15 @@ export default function SignupPage() {
       .catch(() => undefined);
     return () => controller.abort();
   }, [router]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${api}/account/auth/signup-status`, { cache: 'no-store', signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(value => { if (!controller.signal.aborted) setSignupStatus({ available: value?.available === true, draftMode: value?.draftMode === true }); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   async function checkLoginId() {
     setIdMessage('');
@@ -71,30 +101,31 @@ export default function SignupPage() {
     finally { setCheckingId(false); }
   }
 
-  function setAllAgreements(checked: boolean) { setTerms(checked); setPrivacy(checked); setMarketing(checked); }
+  function setAllAgreements(checked: boolean) { setTerms(checked); setPrivacy(checked); setMarketing(checked); if (checked) clearField('agreements'); }
 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current || alertingRef.current) return;
     setError('');
     const normalized = loginId.trim().toLowerCase();
-    if (!loginIdPattern.test(normalized)) { setError('아이디는 영문자로 시작하는 영문 소문자, 숫자, 밑줄 4–40자여야 합니다.'); return; }
-    if (checkedLoginId !== normalized) { setError('아이디 중복확인을 완료해 주세요.'); return; }
-    if (password.length < 8 || password.length > 20) { setError('비밀번호는 8–20자로 입력해 주세요.'); return; }
-    if (password !== confirmation) { setError('비밀번호 확인이 일치하지 않습니다.'); return; }
-    if (!displayName.trim() || displayName.trim().length > 100) { setError('표시할 이름 또는 닉네임을 100자 이내로 입력해 주세요.'); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255) { setError('올바른 이메일 주소를 입력해 주세요.'); return; }
-    if (!emailVerified) { setError('이메일 인증을 완료해 주세요.'); return; }
-    if (!terms || !privacy) { setError('필수 약관에 동의해 주세요.'); return; }
-    if (!requiredPolicyDocumentsAvailable) { setError('이용약관과 개인정보 수집·이용 동의 문서가 준비되지 않아 회원가입을 진행할 수 없습니다.'); return; }
+    if (!loginIdPattern.test(normalized)) { showFieldError('loginId', '아이디는 영문자로 시작하는 영문 소문자, 숫자, 밑줄 4–40자여야 합니다.', 'signup-id'); return; }
+    if (checkedLoginId !== normalized) { showFieldError('loginId', '아이디 중복확인을 완료해 주세요.', 'signup-id'); return; }
+    if (password.length < 8 || password.length > 20) { showFieldError('password', '비밀번호는 8–20자로 입력해 주세요.', 'signup-password'); return; }
+    if (!confirmation || password !== confirmation) { showFieldError('confirmation', '비밀번호 확인이 일치하지 않습니다.', 'signup-confirmation'); return; }
+    if (!displayName.trim() || displayName.trim().length > 100) { showFieldError('displayName', '표시할 이름 또는 닉네임을 100자 이내로 입력해 주세요.', 'signup-name'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255) { showFieldError('email', '올바른 이메일 주소를 입력해 주세요.', 'signup-email'); return; }
+    if (!emailVerified) { showFieldError('email', '이메일 인증을 완료해 주세요.', 'signup-email'); return; }
+    if (!terms || !privacy) { showFieldError('agreements', '필수 약관에 동의해 주세요.', 'signup-agreement-terms'); return; }
+    if (!signupStatus.available) { const message = '가입 설정 또는 필수 약관 상태를 확인해 주세요.'; setError(message); showAlert(message, 'signup-agreement-terms'); return; }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const response = await fetch(`${api}/account/auth/register`, { method:'POST', credentials:'include', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ loginId:normalized, password, confirmPassword:confirmation, displayName:displayName.trim(), email:email.trim(), termsAccepted:terms, privacyAccepted:privacy, marketingAccepted:marketing, memberType:'general' }) });
-      if (!response.ok) { const result = await response.json().catch(() => null) as { message?: string } | null; throw new Error(typeof result?.message === 'string' ? result.message : '가입에 실패했습니다. 다시 시도해 주세요.'); }
+      if (!response.ok) { const result = await response.json().catch(() => null) as { message?: string } | null; throw new Error(response.status < 500 && typeof result?.message === 'string' ? result.message : '가입에 실패했습니다. 다시 시도해 주세요.'); }
       router.replace('/login?signup=complete');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '가입에 실패했습니다.'); }
-    finally { setSubmitting(false); }
+    } catch (cause) { const message = cause instanceof Error ? cause.message : '가입에 실패했습니다.'; setError(message); showAlert(message, 'signup-id'); }
+    finally { submittingRef.current = false; setSubmitting(false); }
   }
 
   return <main className="member-login-page signup-page"><section className="member-login-card signup-card" aria-labelledby="signup-title">
@@ -106,16 +137,18 @@ export default function SignupPage() {
       {idMessage && <SignupFeedback className="signup-field-message" status={idStatus}>{idMessage}</SignupFeedback>}
 
       <label htmlFor="signup-password">비밀번호 <span className="signup-required">*</span></label>
-      <div className="member-login-input"><FieldIcon kind="lock" /><input id="signup-password" type={passwordVisible ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={20} value={password} onChange={event => setPassword(event.target.value)} placeholder="비밀번호(8~20자)" /><button type="button" className="member-login-visibility" aria-label={passwordVisible ? '비밀번호 숨기기' : '비밀번호 표시'} aria-pressed={passwordVisible} onClick={() => setPasswordVisible(value => !value)}><EyeIcon visible={passwordVisible} /></button></div>
+      <div className="member-login-input"><FieldIcon kind="lock" /><input id="signup-password" type={passwordVisible ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={20} value={password} onChange={event => { setPassword(event.target.value); clearField('password'); clearField('confirmation'); }} placeholder="비밀번호(8~20자)" /><button type="button" className="member-login-visibility" aria-label={passwordVisible ? '비밀번호 숨기기' : '비밀번호 표시'} aria-pressed={passwordVisible} onClick={() => setPasswordVisible(value => !value)}><EyeIcon visible={passwordVisible} /></button></div>
+      {fieldErrors.password && <SignupFeedback className="signup-field-message" status="error">{fieldErrors.password}</SignupFeedback>}
       <label htmlFor="signup-confirmation">비밀번호 확인 <span className="signup-required">*</span></label>
-      <div className="member-login-input"><FieldIcon kind="lock" /><input id="signup-confirmation" type={confirmationVisible ? 'text' : 'password'} autoComplete="new-password" required value={confirmation} onChange={event => setConfirmation(event.target.value)} placeholder="비밀번호를 다시 입력하세요" /><button type="button" className="member-login-visibility" aria-label={confirmationVisible ? '비밀번호 확인 표시 숨기기' : '비밀번호 확인 표시'} aria-pressed={confirmationVisible} onClick={() => setConfirmationVisible(value => !value)}><EyeIcon visible={confirmationVisible} /></button></div>
-      {confirmation && <SignupFeedback className="signup-password-message" status={password === confirmation ? 'success' : 'error'}>{password === confirmation ? '비밀번호가 일치합니다.' : '비밀번호가 일치하지 않습니다.'}</SignupFeedback>}
+      <div className="member-login-input"><FieldIcon kind="lock" /><input id="signup-confirmation" type={confirmationVisible ? 'text' : 'password'} autoComplete="new-password" required value={confirmation} onChange={event => { setConfirmation(event.target.value); clearField('confirmation'); }} placeholder="비밀번호를 다시 입력하세요" /><button type="button" className="member-login-visibility" aria-label={confirmationVisible ? '비밀번호 확인 표시 숨기기' : '비밀번호 확인 표시'} aria-pressed={confirmationVisible} onClick={() => setConfirmationVisible(value => !value)}><EyeIcon visible={confirmationVisible} /></button></div>
+      {(fieldErrors.confirmation || confirmation) && <SignupFeedback className="signup-password-message" status={fieldErrors.confirmation || password !== confirmation ? 'error' : 'success'}>{fieldErrors.confirmation || (password === confirmation ? '비밀번호가 일치합니다.' : '비밀번호가 일치하지 않습니다.')}</SignupFeedback>}
       <label htmlFor="signup-name">이름(닉네임) <span className="signup-required">*</span></label>
-      <div className="member-login-input"><FieldIcon kind="user" /><input id="signup-name" autoComplete="nickname" required maxLength={100} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="표시할 이름 또는 닉네임" /></div>
-      <SignupEmailVerification id="signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="general" />
-      <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} onAllChange={setAllAgreements} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); }} />
+      <div className="member-login-input"><FieldIcon kind="user" /><input id="signup-name" autoComplete="nickname" required maxLength={100} value={displayName} onChange={event => { setDisplayName(event.target.value); clearField('displayName'); }} placeholder="표시할 이름 또는 닉네임" /></div>
+      {fieldErrors.displayName && <SignupFeedback className="signup-field-message" status="error">{fieldErrors.displayName}</SignupFeedback>}
+      <SignupEmailVerification id="signup-email" email={email} onEmailChange={value => { setEmail(value); clearField('email'); }} onVerifiedChange={value => { setEmailVerified(value); if (value) clearField('email'); }} purpose="general" error={fieldErrors.email} />
+      <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} draftMode={signupStatus.draftMode} error={fieldErrors.agreements} onAllChange={setAllAgreements} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); if (checked) clearField('agreements'); }} />
       {error && <p className="member-login-error" role="alert">{error}</p>}
-      <button type="submit" className="member-login-submit" disabled={!requiredPolicyDocumentsAvailable || !terms || !privacy || submitting}>{submitting ? '가입 중...' : '회원가입'}</button>
+      <button type="submit" className="member-login-submit" disabled={submitting}>{submitting ? '가입 중...' : '회원가입'}</button>
     </form>
     <p className="signup-login-link">이미 계정이 있으신가요? <a href="/login">로그인</a></p>
   </section></main>;

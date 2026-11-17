@@ -6,10 +6,16 @@ import './login.css';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const savedIdKey = 'opendamoa.savedLoginId';
-async function businessDestination() {
-  try { const response = await fetch(`${api}/partner/businesses`, { credentials: 'include', cache: 'no-store' }); if (response.ok && (await response.json() as unknown[]).length) return '/partner'; }
-  catch { /* 상태 조회에 실패하면 관리 권한을 추정하지 않는다. */ }
-  return '/signup/business/pending';
+function loginDestination(account: { roleCode?: string; memberType?: string | null }, returnTo: string | null): string {
+  if (account.roleCode === 'admin') return '/odadmin';
+  // 복귀 경로는 실제 회원 화면만 허용해 외부 URL과 권한 없는 관리자 경로 이동을 막는다.
+  if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !/[\\\u0000-\u001f]/.test(returnTo)) {
+    try {
+      const url = new URL(returnTo, window.location.origin);
+      if (url.origin === window.location.origin && (url.pathname === '/mypage' || (account.memberType === 'business' && url.pathname === '/partner'))) return `${url.pathname}${url.search}${url.hash}`;
+    } catch { /* 잘못된 복귀 URL은 기본 경로로 이동한다. */ }
+  }
+  return account.memberType === 'business' ? '/' : '/partner';
 }
 
 function UserIcon() { return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4.5 21c0-4.1 3.3-7.4 7.5-7.4s7.5 3.3 7.5 7.4" /></svg>; }
@@ -27,10 +33,12 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [socialProviders, setSocialProviders] = useState({ kakao: false, naver: false });
   const [memberType, setMemberType] = useState<'general' | 'business'>('general');
+  const [signupComplete, setSignupComplete] = useState(false);
 
   useEffect(() => {
     const selected = new URLSearchParams(window.location.search).get('type');
     setMemberType(selected === 'business' ? 'business' : 'general');
+    setSignupComplete(new URLSearchParams(window.location.search).get('signup') === 'complete');
     const socialStatus = new URLSearchParams(window.location.search).get('social');
     if (socialStatus === 'expired') setError('간편 인증이 만료되었습니다. 다시 로그인해 주세요.');
     if (socialStatus === 'failed') setError('간편 인증에 실패했습니다. 다시 시도해 주세요.');
@@ -40,7 +48,7 @@ export default function LoginPage() {
       .then(async response => { if (response.ok && !controller.signal.aborted) setSocialProviders(await response.json() as { kakao: boolean; naver: boolean }); })
       .catch(() => undefined);
     void fetch(`${api}/account/auth/me`, { credentials: 'include', signal: controller.signal })
-      .then(async response => { if (response.ok && !controller.signal.aborted) { const account = await response.json() as { memberType?: string }; const destination = account.memberType === 'business' ? await businessDestination() : '/partner'; router.replace(new URLSearchParams(window.location.search).get('returnTo') === '/mypage' ? '/mypage' : destination); } })
+      .then(async response => { if (response.ok && !controller.signal.aborted) { const account = await response.json() as { memberType?: string | null; roleCode?: string }; router.replace(loginDestination(account, new URLSearchParams(window.location.search).get('returnTo'))); } })
       .catch(() => undefined);
     return () => controller.abort();
   }, [router]);
@@ -69,15 +77,18 @@ export default function LoginPage() {
       // 명시적으로 선택한 경우에만 아이디를 저장하며 비밀번호는 브라우저 저장소에 쓰지 않는다.
       try { if (saveId) window.localStorage.setItem(savedIdKey, loginId.trim()); else window.localStorage.removeItem(savedIdKey); } catch { /* 저장 실패는 로그인 성공에 영향을 주지 않는다. */ }
       setPassword('');
-      router.replace(new URLSearchParams(window.location.search).get('returnTo') === '/mypage' ? '/mypage' : memberType === 'business' ? await businessDestination() : '/partner');
+      const account = await response.json() as { displayName: string; loginId: string; roleCode?: string; memberType: 'general' | 'business' | null };
+      window.dispatchEvent(new CustomEvent('opendamoa:login-succeeded', { detail: account }));
+      router.replace(loginDestination(account, new URLSearchParams(window.location.search).get('returnTo')));
     } catch (cause) { setError(cause instanceof Error ? cause.message : '로그인에 실패했습니다. 다시 시도해 주세요.'); }
     finally { setSubmitting(false); }
   }
 
   return <main className="member-login-page"><section className="member-login-card" aria-labelledby="member-login-title">
     <div className="member-login-tabs" role="tablist" aria-label="회원 유형"><button type="button" role="tab" aria-selected={memberType === 'general'} className={memberType === 'general' ? 'is-active' : ''} onClick={() => chooseType('general')}>일반회원</button><button type="button" role="tab" aria-selected={memberType === 'business'} className={memberType === 'business' ? 'is-active' : ''} onClick={() => chooseType('business')}>사업자회원</button></div>
-    <h1 id="member-login-title">로그인</h1>
+    <h1 id="member-login-title">{memberType === 'business' ? '사업자 로그인' : '로그인'}</h1>
     <p className="member-login-welcome">오픈다모아에 오신 것을 환영합니다.</p>
+    {signupComplete && <p className="member-login-notice" role="status">회원가입이 완료되었습니다. 로그인해 주세요.</p>}
     <form onSubmit={submit} className="member-login-form">
       <label htmlFor="member-login-id">아이디</label>
       <div className="member-login-input"><UserIcon /><input id="member-login-id" name="loginId" type="text" autoComplete="username" required value={loginId} onChange={event => setLoginId(event.target.value)} placeholder="아이디를 입력하세요" /></div>

@@ -28,24 +28,28 @@ export class BusinessService {
   async list(query: Query, search = false): Promise<PaginatedBusinesses> {
     const page = positiveInteger(query.page, 1, 100000, 'page');
     const pageSize = positiveInteger(query.pageSize, 12, 50, 'pageSize');
-    const category = optionalText(query.category, 60, 'category');
-    const region = optionalText(query.region, 100, 'region');
+    const categoryValues = query.category === undefined ? [] : Array.isArray(query.category) ? query.category : [query.category];
+    if (categoryValues.length > 20) throw new BadRequestException('업체 종류는 20개 이하로 선택해 주세요.');
+    const categories = [...new Set(categoryValues.map(value => optionalText(value, 60, 'category')!))];
+    const requestedRegion = optionalText(query.region, 100, 'region');
+    const region = requestedRegion ? await this.repository.resolveSearchRegion?.(requestedRegion) ?? requestedRegion : undefined;
     const district = optionalText(query.district, 100, 'district');
     if (query.legacySign !== undefined && query.legacySign !== 'true') throw new BadRequestException('legacySign 값이 올바르지 않습니다.');
     const legacySign = query.legacySign === 'true';
     const requestedTypes = query.type === undefined ? [] : Array.isArray(query.type) ? query.type : [query.type];
     if (requestedTypes.length > SIGN_PRODUCTION_TYPES.length || requestedTypes.some(type => typeof type !== 'string' || !SIGN_PRODUCTION_TYPES.includes(type as typeof SIGN_PRODUCTION_TYPES[number]))) throw new BadRequestException('제작종류 값이 올바르지 않습니다.');
     const productionTypes = [...new Set(requestedTypes as string[])];
-    if (productionTypes.length && !legacySign) throw new BadRequestException('제작종류 필터에는 간판업체 범위가 필요합니다.');
+    if (productionTypes.length && !legacySign && !categories.includes('signs')) throw new BadRequestException('제작종류 필터에는 간판업체 범위가 필요합니다.');
     if (district && !region) throw new BadRequestException('district에는 region이 필요합니다.');
-    const keyword = search ? optionalText(query.q, 100, 'q') : undefined;
+    const keyword = query.q === undefined || query.q === '' ? undefined : optionalText(query.q, 100, 'q');
     if (search && !keyword) throw new BadRequestException('검색어를 입력해 주세요.');
-    const filters: ListFilters = { category, region, district, keyword, legacySign, productionTypes, page, pageSize };
+    const filters: ListFilters = { categories, region, district, keyword, legacySign, productionTypes, page, pageSize };
     const { rows, total } = await this.repository.list(filters);
     return { items: await this.repository.enrich(rows), pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
   }
 
   signFilters() { return this.repository.signFilters(); }
+  regions() { return this.repository.regions(); }
 
   async detail(code: string): Promise<PublicBusiness> {
     if (!/^[A-Za-z0-9]{12}$/.test(code)) throw new NotFoundException('업체를 찾을 수 없습니다.');

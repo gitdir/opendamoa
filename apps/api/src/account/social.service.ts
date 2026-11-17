@@ -6,6 +6,7 @@ import { ACCOUNT_SESSION_AGE_MS } from './account.service';
 import { SocialOAuthService, type SocialProvider } from './social-oauth.service';
 import { SocialRepository } from './social.repository';
 import { EmailVerificationService } from './email-verification.service';
+import { signupPolicyStatus } from './signup-policy';
 
 export const PENDING_SOCIAL_COOKIE = 'opendamoa_social_pending';
 export const PENDING_SOCIAL_AGE_MS = 10 * 60 * 1000;
@@ -49,7 +50,7 @@ export class SocialService {
   async register(token: string | undefined, body: Record<string, unknown>, proofToken?: string) {
     await this.pending(token);
     // 승인된 필수 약관의 버전이 설정되기 전에는 동의 기록을 만들거나 가입을 허용하지 않는다.
-    if (process.env.SOCIAL_SIGNUP_ENABLED !== 'true' || !process.env.TERMS_POLICY_VERSION || !process.env.PRIVACY_POLICY_VERSION) throw new ServiceUnavailableException('필수 약관 문서가 준비되지 않아 회원가입을 완료할 수 없습니다.');
+    if (!signupPolicyStatus('social').available) throw new ServiceUnavailableException('필수 약관 문서가 준비되지 않아 회원가입을 완료할 수 없습니다.');
     const loginId = normalizeLoginId(body.loginId);
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';

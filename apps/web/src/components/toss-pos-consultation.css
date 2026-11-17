@@ -1,0 +1,31 @@
+.toss-consult-backdrop { position:fixed; inset:0; z-index:120; display:grid; place-items:center; padding:16px; background:rgba(8,20,45,.65); }
+.toss-consult-dialog { width:min(100%,520px); max-height:calc(100dvh - 32px); overflow-y:auto; padding:22px; border-radius:14px; background:#fff; color:#10234b; box-shadow:0 20px 60px rgba(0,0,0,.2); }
+.toss-consult-dialog header { display:flex; justify-content:space-between; gap:12px; margin-bottom:18px; }
+.toss-consult-dialog h2 { font-size:20px; font-weight:800; }
+.toss-consult-dialog header p { margin-top:5px; color:#64748b; font-size:13px; }
+.toss-consult-dialog header button { align-self:flex-start; font-size:24px; line-height:1; }
+.toss-consult-dialog form { display:grid; gap:12px; }
+.toss-consult-dialog form > label,.toss-consult-dialog fieldset { display:grid; gap:6px; font-size:13px; font-weight:700; }
+.toss-consult-dialog fieldset { border:0; padding:0; }
+.toss-consult-dialog legend { margin-bottom:6px; }
+.toss-consult-options { display:flex; gap:8px; }
+.toss-consult-options label { display:flex; flex:1; align-items:center; gap:7px; min-height:40px; padding:0 11px; border:1px solid #d8e1ec; border-radius:8px; font-weight:500; cursor:pointer; }
+.toss-consult-options label:has(input:checked) { border-color:#e82940; background:#fff4f5; }
+.toss-consult-dialog fieldset.is-invalid .toss-consult-options label { border-color:#d94356; }
+.toss-consult-dialog input:not([type=radio]):not([type=checkbox]),.toss-consult-dialog textarea { width:100%; min-width:0; box-sizing:border-box; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; font-weight:400; }
+.toss-consult-dialog input:not([type=radio]):not([type=checkbox]) { height:40px; }
+.toss-consult-region { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.toss-consult-region label { display:grid; gap:6px; font-size:13px; font-weight:700; }
+.toss-consult-region select { width:100%; min-width:0; height:40px; padding:0 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:14px; }
+.toss-consult-dialog [aria-invalid="true"]:not([type=radio]):not([type=checkbox]) { border-color:#d94356; }
+.toss-consult-consent input[aria-invalid="true"] { outline:1px solid #d94356; }
+.toss-consult-field-error { color:#c02b42; font-size:12px; font-weight:500; }
+.toss-consult-eligibility { margin:0; padding:13px 14px; border:1px solid #f5d7dd; border-radius:8px; background:#fff4f6; color:#9f2540; font-size:13px; line-height:1.5; }
+.toss-consult-consent { display:flex!important; align-items:flex-start; gap:8px; font-weight:500!important; line-height:1.5; }
+.toss-consult-consent a { color:#e82940; text-decoration:underline; }
+.toss-consult-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:4px; }
+.toss-consult-actions button,.toss-consult-result button { height:40px; padding:0 16px; border:1px solid #cbd5e1; border-radius:8px; }
+.toss-consult-actions button[type=submit],.toss-consult-result button { border-color:#e82940; background:#e82940; color:#fff; }
+.toss-consult-error { color:#b91c1c; font-size:13px; }
+.toss-consult-result { display:grid; gap:16px; justify-items:end; }
+@media (max-width:600px) { .toss-consult-dialog { padding:16px; } .toss-consult-region { grid-template-columns:1fr; } }

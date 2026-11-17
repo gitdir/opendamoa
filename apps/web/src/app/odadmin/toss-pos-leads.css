@@ -1,0 +1,45 @@
+.admin-toss-leads { display:grid; gap:14px; min-width:0; width:100%; color:#172849; }
+.toss-lead-counts { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
+.toss-lead-counts > div { display:grid; gap:5px; padding:12px; border:1px solid #e0e7f0; border-radius:9px; background:#fff; }
+.toss-lead-counts span { color:#64748b; font-size:12px; }
+.toss-lead-counts strong { font-size:20px; }
+.toss-lead-filters { display:flex; flex-wrap:wrap; align-items:end; gap:8px; }
+.toss-lead-filters label { display:grid; gap:4px; min-width:0; color:#52617b; font-size:12px; }
+.toss-lead-filters label:first-child { flex:0 1 380px; }
+.toss-lead-filters label:first-child input { width:100%; }
+.toss-lead-filters input,.toss-lead-filters select,.toss-lead-filters button,.toss-lead-toolbar button,.toss-lead-table-wrap select { box-sizing:border-box; height:40px; padding:0 10px; border:1px solid #cbd5e1; border-radius:7px; background:#fff; color:#172849; font-size:13px; }
+.toss-lead-filters button,.toss-lead-toolbar button { cursor:pointer; }
+.toss-lead-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.toss-lead-toolbar span { font-size:13px; }
+.toss-lead-toolbar small { display:block; color:#64748b; }
+.toss-lead-toolbar button.admin-primary { background:#e82940; color:#fff; border-color:#e82940; }
+.toss-lead-toolbar button:disabled { opacity:.5; cursor:not-allowed; }
+.toss-lead-table-wrap { overflow-x:auto; border:1px solid #e0e7f0; border-radius:9px; background:#fff; }
+.toss-lead-table-wrap table { width:100%; border-collapse:collapse; font-size:12px; }
+.toss-lead-table-wrap th,.toss-lead-table-wrap td { padding:10px 8px; border-bottom:1px solid #edf1f6; text-align:left; vertical-align:middle; }
+.toss-lead-table-wrap th { background:#f6f8fc; white-space:nowrap; color:#52617b; }
+.toss-lead-table-wrap td { min-width:70px; }
+.toss-lead-table-wrap tr.is-dirty { background:#fff4f5; }
+.toss-lead-table-wrap select { width:110px; height:36px; }
+.toss-lead-detail { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#172849; text-decoration:underline; }
+.toss-lead-inquiry { max-width:190px; }
+.toss-lead-inquiry span { display:block; max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.toss-lead-inquiry .toss-lead-detail { display:block; margin-top:3px; padding:0; border:0; background:transparent; cursor:pointer; }
+.toss-lead-duplicate { display:block; width:max-content; color:#c71b3b; font-size:11px; font-weight:700; white-space:nowrap; }
+.toss-lead-phone-cell { display:grid; justify-items:start; gap:2px; }
+.toss-lead-phone { display:flex; align-items:center; gap:4px; white-space:nowrap; }
+.toss-lead-phone button { display:grid; place-items:center; width:26px; height:26px; border:0; border-radius:5px; background:transparent; color:#52617b; cursor:pointer; }
+.toss-lead-phone button:hover { background:#edf2f8; color:#172849; }
+.toss-lead-phone button:disabled { opacity:.45; cursor:default; }
+.toss-lead-phone svg { width:15px; height:15px; }
+.toss-lead-phone small { color:#166534; font-size:11px; }
+.toss-lead-phone-unavailable { color:#64748b; }
+.toss-lead-empty { padding:24px; text-align:center; color:#64748b; font-size:13px; }
+.toss-lead-error { color:#b91c1c; font-size:13px; }.toss-lead-success { color:#166534; font-size:13px; }
+.toss-lead-modal-backdrop { position:fixed; inset:0; z-index:80; display:grid; place-items:center; padding:16px; background:rgba(8,20,45,.65); }
+.toss-lead-modal { width:min(100%,520px); max-height:80dvh; overflow:auto; padding:20px; border-radius:10px; background:#fff; }
+.toss-lead-modal h3 { font-weight:700; }.toss-lead-modal p { margin:16px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.toss-lead-modal dl { display:grid; grid-template-columns:110px minmax(0,1fr); gap:9px 12px; margin:16px 0; font-size:13px; }
+.toss-lead-modal dt { color:#64748b; }.toss-lead-modal dd { min-width:0; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.toss-lead-modal button { height:36px; padding:0 14px; border:1px solid #cbd5e1; border-radius:7px; }
+@media (max-width:900px) { .toss-lead-counts { grid-template-columns:repeat(2,minmax(0,1fr)); } .toss-lead-filters label { flex:1 1 140px; } .toss-lead-filters input,.toss-lead-filters select { width:100%; } }

@@ -52,6 +52,34 @@ test('new public list and detail paths are counted', async () => {
   assert.deepEqual(paths, ['/signs', '/business/AbCdEf123456']);
 });
 
+test('active admin session is excluded on public paths, while ordinary sessions count', async () => {
+  let writes = 0;
+  const repository = { isAdminSession: async hash => hash === createHash('sha256').update('A'.repeat(43)).digest('hex'), recentCount: async () => 0, record: async () => { writes++; } };
+  const service = new VisitService(repository);
+  const admin = await service.record('/signs', randomUUID(), 'Mozilla/5.0', undefined, new Date(), 'A'.repeat(43));
+  assert.equal(admin.ignored, true);
+  assert.equal(writes, 0);
+  await service.record('/signs', randomUUID(), 'Mozilla/5.0', undefined, new Date(), 'B'.repeat(43));
+  assert.equal(writes, 1);
+});
+
+test('30-day report uses period-distinct UV and fills days without visits', async () => {
+  const service = new VisitService({ report: async () => ({ daily: [{ date: '2026-11-01', uv: 1, pv: 2 }, { date: '2026-11-02', uv: 1, pv: 1 }], uv: 1, pages: [], sources: [], events: [], topViews: [], topCalls: [], members: [], operations: { published: 0, paid: 0, free: 0, pending: 0 } }) });
+  const report = await service.report(new Date('2026-11-02T03:00:00Z'));
+  assert.equal(report.daily.length, 30);
+  assert.deepEqual(report.summary.uv, 1);
+  assert.deepEqual(report.summary.pv, 3);
+  assert.equal(report.daily[0].pv, 0);
+  assert.equal(report.daily.at(-1).date, '2026-11-02');
+});
+
+test('referrer records only a coarse source category', async () => {
+  const sources = [];
+  const service = new VisitService({ recentCount: async () => 0, record: async (_date, _hash, _navigationId, _path, source) => { sources.push(source); } });
+  for (const domain of ['search.naver.com', 'www.google.com', 'search.daum.net', 'example.org', '']) await service.record('/', randomUUID(), 'Mozilla/5.0', undefined, new Date(), undefined, domain);
+  assert.deepEqual(sources, ['naver', 'google', 'daum_kakao', 'other', 'direct']);
+});
+
 test('admin guard denies missing and non-admin sessions, accepts active admin', async () => {
   const context = { switchToHttp: () => ({ getRequest: () => ({ method: 'GET', headers: {} }) }) };
   await assert.rejects(new AdminGuard({ current: async () => { throw new UnauthorizedException(); } }).canActivate(context), UnauthorizedException);

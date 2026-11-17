@@ -14,15 +14,18 @@ export class AuthRepository {
   }
 
   async createSession(userIdx: number, tokenHash: string, expiresAt: Date): Promise<void> {
-    await sql`INSERT INTO admin_sessions (user_idx, token_hash, expires_at) VALUES (${userIdx}, ${tokenHash}, ${expiresAt})`.execute(this.database.db);
+    await this.database.db.transaction().execute(async trx => {
+      await sql`INSERT INTO account_sessions (user_idx, token_hash, expires_at) VALUES (${userIdx}, ${tokenHash}, ${expiresAt})`.execute(trx);
+      await sql`UPDATE users SET last_login_at = NOW(6) WHERE idx = ${userIdx}`.execute(trx);
+    });
   }
 
   async findSession(tokenHash: string): Promise<Pick<AdminAccount, 'idx' | 'userCode' | 'loginId' | 'email' | 'displayName' | 'roleCode' | 'statusCode'> | null> {
-    const result = await sql<AdminAccount>`SELECT u.idx, u.user_code AS userCode, u.login_id AS loginId, u.email, u.display_name AS displayName, u.role_code AS roleCode, u.status_code AS statusCode FROM admin_sessions s JOIN users u ON u.idx = s.user_idx WHERE s.token_hash = ${tokenHash} AND s.expires_at > NOW(6) LIMIT 1`.execute(this.database.db);
+    const result = await sql<AdminAccount>`SELECT u.idx, u.user_code AS userCode, u.login_id AS loginId, u.email, u.display_name AS displayName, u.role_code AS roleCode, u.status_code AS statusCode FROM account_sessions s JOIN users u ON u.idx = s.user_idx WHERE s.token_hash = ${tokenHash} AND s.expires_at > NOW(6) LIMIT 1`.execute(this.database.db);
     return result.rows[0] ?? null;
   }
 
   async deleteSession(tokenHash: string): Promise<void> {
-    await sql`DELETE FROM admin_sessions WHERE token_hash = ${tokenHash}`.execute(this.database.db);
+    await sql`DELETE FROM account_sessions WHERE token_hash = ${tokenHash}`.execute(this.database.db);
   }
 }

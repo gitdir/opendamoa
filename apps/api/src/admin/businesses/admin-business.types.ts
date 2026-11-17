@@ -5,4 +5,5 @@ export type BusinessInput = {
   approvalStatus: 'pending' | 'approved' | 'rejected'; publicationStatus: 'hidden' | 'published';
   categoryIds: number[]; services: string[];
   images: { url: string; altText: string; role: 'representative' | 'gallery'; displayOrder: number }[];
+  contactMobile?: string | null; serviceRegions?: string[]; keywords?: string[]; snsLinks?: string[];
 };

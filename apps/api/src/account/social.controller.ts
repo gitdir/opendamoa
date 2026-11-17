@@ -2,10 +2,12 @@ import { BadRequestException, Body, Controller, Get, Header, NotFoundException, 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { assertTrustedOrigin } from '../admin/auth/admin.guard';
 import { AccountGuard, accountToken, type AccountRequest } from './account.guard';
-import { ACCOUNT_COOKIE, ACCOUNT_SESSION_AGE_MS } from './account.service';
+import { ACCOUNT_COOKIE } from './account.service';
+import { sessionCookieOptions } from './session';
 import { PENDING_SOCIAL_AGE_MS, PENDING_SOCIAL_COOKIE, SocialService } from './social.service';
 import type { SocialProvider } from './social-oauth.service';
 import { emailProofToken } from './email-verification.service';
+import { signupPolicyStatus } from './signup-policy';
 
 type SocialRequest = AccountRequest & { headers: AccountRequest['headers'] & { host?: string } };
 type SocialResponse = { cookie: (name: string, value: string, options: object) => void; clearCookie: (name: string, options: object) => void; redirect: (status: number, url: string) => void };
@@ -20,6 +22,8 @@ function providerName(value: string): SocialProvider {
 @Controller('account/social')
 export class SocialController {
   constructor(private readonly social: SocialService) {}
+
+  @Get('signup-status') @Header('Cache-Control', 'no-store') signupStatus() { return signupPolicyStatus('social'); }
 
   @Get('providers') providers() { return { kakao: this.social.configured('kakao'), naver: this.social.configured('naver') }; }
 
@@ -50,7 +54,7 @@ export class SocialController {
     try {
       const result = await this.social.finishOAuth(provider, code, state);
       if (result.kind === 'linked') {
-        response.cookie(ACCOUNT_COOKIE, result.token, { ...secureCookie(), sameSite: 'strict', maxAge: ACCOUNT_SESSION_AGE_MS });
+        response.cookie(ACCOUNT_COOKIE, result.token, sessionCookieOptions());
         response.clearCookie(PENDING_SOCIAL_COOKIE, secureCookie());
         response.redirect(302, `${webOrigin}/partner`);
       } else {
@@ -64,7 +68,7 @@ export class SocialController {
   async register(@Req() request: SocialRequest, @Body() body: Record<string, unknown>, @Res({ passthrough: true }) response: SocialResponse) {
     assertTrustedOrigin(request);
     const result = await this.social.register(cookieValue(request.headers.cookie, PENDING_SOCIAL_COOKIE), body ?? {}, emailProofToken(request.headers.cookie, 'social'));
-    response.cookie(ACCOUNT_COOKIE, result.token, { ...secureCookie(), sameSite: 'strict', maxAge: ACCOUNT_SESSION_AGE_MS });
+    response.cookie(ACCOUNT_COOKIE, result.token, sessionCookieOptions());
     response.clearCookie(PENDING_SOCIAL_COOKIE, secureCookie());
     return result.account;
   }

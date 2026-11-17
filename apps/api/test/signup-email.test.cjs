@@ -11,6 +11,8 @@ const { DatabaseService } = require('../dist/database/database.service.js');
 const { AppModule } = require('../dist/app.module.js');
 const { NestFactory } = require('@nestjs/core');
 const { sql } = require('kysely');
+const { access } = require('node:fs/promises');
+const { join } = require('node:path');
 
 test('인증 메일은 홈페이지 로고 URL과 HTML·텍스트 본문을 함께 제공한다', () => {
   const previous = process.env.PUBLIC_SITE_URL;
@@ -106,7 +108,7 @@ test('6자리 코드를 실제 SMTP 호출에 전달하고 재발송과 제한�
 });
 
 test('가입은 확인 비밀번호와 이메일 증명을 요구하고 사업자등록증은 필수다', async () => {
-  const keys = ['GENERAL_SIGNUP_ENABLED','BUSINESS_SIGNUP_ENABLED','TERMS_POLICY_VERSION','PRIVACY_POLICY_VERSION','BUSINESS_PRIVACY_POLICY_VERSION'];
+  const keys = ['GENERAL_SIGNUP_ENABLED','BUSINESS_SIGNUP_ENABLED','TERMS_POLICY_VERSION','PRIVACY_POLICY_VERSION','BUSINESS_PRIVACY_POLICY_VERSION','LEGAL_DOCUMENTS_PUBLISHED','BUSINESS_PRIVACY_DOCUMENT_PUBLISHED'];
   const saved = Object.fromEntries(keys.map(k => [k, process.env[k]]));
   try {
     for (const k of keys) process.env[k] = 'true';
@@ -124,6 +126,25 @@ test('가입은 확인 비밀번호와 이메일 증명을 요구하고 사업�
     await assert.rejects(business.register({ ...body, businessName:'업체', registrationNumber:'1234567890', contactName:'담당자', contactPhone:'01012345678', termsAccepted:'true', privacyAccepted:'true', businessPrivacyAccepted:'true' }, undefined, 'token'), { status:400 });
     await assert.rejects(business.register({ ...body, businessName:'업체', registrationNumber:'1234567890', contactName:'담당자', contactPhone:'', termsAccepted:'true', privacyAccepted:'true', businessPrivacyAccepted:'true' }, undefined, 'token'), { status:400 });
   } finally { for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } }
+});
+
+test('두 가입 유형은 중복 계정을 거절하고 사업자 가입 실패 시 등록증 파일을 정리한다', async () => {
+  const keys = ['GENERAL_SIGNUP_ENABLED','BUSINESS_SIGNUP_ENABLED','TERMS_POLICY_VERSION','PRIVACY_POLICY_VERSION','BUSINESS_PRIVACY_POLICY_VERSION','LEGAL_DOCUMENTS_PUBLISHED','BUSINESS_PRIVACY_DOCUMENT_PUBLISHED'];
+  const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  try {
+    for (const key of keys) process.env[key] = 'true';
+    const duplicate = { code:'ER_DUP_ENTRY' };
+    const proof = { requireToken: () => 'proof-hash' };
+    const account = new AccountService({ createUser: async () => { throw duplicate; } }, proof);
+    const body = { loginId:'member123', password:'abcdefgh', confirmPassword:'abcdefgh', displayName:'회원', email:'member@example.test', termsAccepted:true, privacyAccepted:true };
+    await assert.rejects(account.register(body, 'token'), { status:409 });
+    let certificateKey;
+    const business = new BusinessMembershipService({ register: async input => { certificateKey = input.certificateKey; throw duplicate; } }, proof);
+    const businessBody = { ...body, businessName:'업체', registrationNumber:'1234567890', contactName:'담당자', contactPhone:'01012345678', termsAccepted:'true', privacyAccepted:'true', businessPrivacyAccepted:'true' };
+    await assert.rejects(business.register(businessBody, { buffer:Buffer.from('%PDF-1.4\n%%EOF'), mimetype:'application/pdf', size:14, originalname:'certificate.pdf' }, 'token'), { status:409 });
+    assert.match(certificateKey, /^[a-f0-9]{48}\.pdf$/);
+    await assert.rejects(access(join(__dirname, '../private/certificates', certificateKey)), { code:'ENOENT' });
+  } finally { for (const key of keys) { if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key]; } }
 });
 
 test('로컬 DB에서 이메일·가입 유형·만료·일회용 증명을 트랜잭션 안에서 검증한다', async () => {

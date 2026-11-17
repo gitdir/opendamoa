@@ -1,19 +1,30 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { BusinessProfileForm } from '../../../components/BusinessProfileForm';
+import { PartnerBusinessCards, type ManagedBusiness, type Registration } from '../partner/PartnerBusinessCards';
+import { PaidBusinessModal } from '../partner/PaidBusinessModal';
+import { PortfolioManagement } from './PortfolioManagement';
 import './mypage.css';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
-type Section = 'profile' | 'security' | 'social' | 'businesses' | 'applications' | 'withdrawal';
-type Profile = { loginId: string; displayName: string; email: string; memberType: 'general' | 'business'; hasPassword: boolean };
-type Business = { businessCode: string; name: string; approvalStatus: string; publicationStatus: string; operationalStatus: string };
+type Section = 'profile' | 'security' | 'social' | 'businesses' | 'portfolio' | 'applications' | 'withdrawal';
+const tabToSection: Record<string, Section> = {
+  profile: 'profile', security: 'security', social: 'social', business: 'businesses',
+  partner: 'applications', portfolio:'portfolio', withdraw: 'withdrawal',
+};
+const sectionToTab: Record<Section, string> = {
+  profile: 'profile', security: 'security', social: 'social', businesses: 'business',
+  applications: 'partner', portfolio:'portfolio', withdrawal: 'withdraw',
+};
+type Profile = { loginId: string; displayName: string; email: string; memberType: 'general' | 'business' | null; hasPassword: boolean };
 type Application = { businessName: string; statusCode: string; createdAt: string };
 type PartnerApplication = { idx: number; businessName: string; statusCode: string; rejectionReason: string | null; createdAt: string };
 const menus: { key: Section; label: string; icon: string }[] = [
   { key: 'profile', label: '내 정보', icon: 'user' }, { key: 'security', label: '계정 보안', icon: 'lock' },
-  { key: 'social', label: '소셜 계정 관리', icon: 'link' }, { key: 'businesses', label: '내 업체 관리', icon: 'store' },
-  { key: 'applications', label: '파트너 신청', icon: 'file' }, { key: 'withdrawal', label: '회원 탈퇴', icon: 'exit' },
+  { key: 'applications', label: '사업자 상태', icon: 'file' }, { key: 'social', label: '소셜 계정 관리', icon: 'link' },
+  { key: 'businesses', label: '내 업체 관리', icon: 'store' }, { key:'portfolio',label:'포트폴리오 관리',icon:'file' }, { key: 'withdrawal', label: '회원 탈퇴', icon: 'exit' },
 ];
 function Icon({ name }: { name: string }) {
   const path: Record<string, React.ReactNode> = {
@@ -40,13 +51,26 @@ async function writeJson<T>(path: string, method: 'PUT' | 'POST', body: object):
   return response.json() as Promise<T>;
 }
 
-export default function MyPage() {
+function MyPageContent() {
   const router = useRouter();
-  const [section, setSection] = useState<Section>('profile');
+  const searchParams = useSearchParams();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const requestedTab = searchParams.get('tab') ?? 'profile';
+  const requestedSection = Object.prototype.hasOwnProperty.call(tabToSection, requestedTab) ? tabToSection[requestedTab] : 'profile';
+  const businessCreate = requestedSection === 'businesses' && searchParams.get('action') === 'create';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [businesses, setBusinesses] = useState<Business[] | null>(null);
+  const [businesses, setBusinesses] = useState<ManagedBusiness[] | null>(null);
+  const canManageBusiness = profile?.memberType === 'business' || (businesses?.length ?? 0) > 0;
+  const section = profile?.memberType === 'general' && (((requestedSection === 'businesses' && !businessCreate || requestedSection === 'portfolio') && !canManageBusiness && businesses !== null) || requestedSection === 'applications')
+    ? 'profile' : profile?.memberType === 'business' && ((requestedSection === 'social') || (requestedSection === 'portfolio' && businesses !== null && businesses.length===0)) ? 'profile' : requestedSection;
+  const [paidCode, setPaidCode] = useState('');
+  const [registrationRows, setRegistrationRows] = useState<Registration[] | null>(null);
+  const [editingCode, setEditingCode] = useState('');
+  const editFromUrl = requestedTab === 'business' && searchParams.get('action') === 'edit';
+  const requestedBusinessCode = searchParams.get('business') ?? '';
+  const activeEditingCode = editFromUrl ? (businesses?.some(item => item.businessCode === requestedBusinessCode) ? requestedBusinessCode : '') : editingCode;
+  const [savingVisibilityCode, setSavingVisibilityCode] = useState('');
   const [applications, setApplications] = useState<Application[] | null>(null);
   const [partnerApplication, setPartnerApplication] = useState<PartnerApplication | null>(null);
   const [connections, setConnections] = useState<string[] | null>(null);
@@ -65,25 +89,57 @@ export default function MyPage() {
       if (!alive) return;
       setProfile(value); setName(value.displayName); setEmail(value.email); setLoading(false);
       void Promise.allSettled([
-        readJson<Business[]>('/account/auth/businesses').then(v => { if (alive) setBusinesses(v); }),
+        readJson<ManagedBusiness[]>('/partner/businesses').then(v => { if (alive) setBusinesses(v); }).catch(() => { if (alive) { setBusinesses([]); setError('관리 업체를 불러오지 못했습니다.'); } }),
+        value.memberType === 'business' ? readJson<Registration[]>('/partner/registrations').then(v => { if (alive) setRegistrationRows(v); }).catch(() => { if (alive) { setRegistrationRows([]); setError('업체 신청 내역을 불러오지 못했습니다.'); } }) : Promise.resolve(),
         readJson<Application[]>('/account/auth/applications').then(v => { if (alive) setApplications(v); }),
         readJson<string[]>('/account/auth/social-connections').then(v => { if (alive) setConnections(v); }),
         fetch(`${api}/account/social/providers`).then(r => r.ok ? r.json() : null).then(v => { if (alive && v) setProviders(v); }),
         value.memberType === 'business' ? readJson<PartnerApplication | null>('/account/business-application').then(v => { if (alive) setPartnerApplication(v); }) : Promise.resolve(),
       ]);
-    }).catch(cause => {
+    }).catch(async cause => {
       if (!alive) return;
-      if (cause instanceof Error && cause.message === 'unauthorized') router.replace('/login?returnTo=%2Fmypage');
-      else { setError('회원정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.'); setLoading(false); }
+      if (cause instanceof Error && cause.message === 'unauthorized') {
+        try {
+          const response = await fetch(`${api}/account/auth/me`, { credentials:'include', cache:'no-store' });
+          if (!alive) return;
+          if (response.status === 401) router.replace(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+          else if (response.ok && (await response.json() as { roleCode?: string }).roleCode === 'admin') router.replace('/odadmin/businesses');
+          else { setError('마이페이지 접근 권한을 확인할 수 없습니다.'); setLoading(false); }
+        } catch { if (alive) { setError('로그인 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.'); setLoading(false); } }
+      } else { setError('회원정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.'); setLoading(false); }
     });
     return () => { alive = false; };
   }, [router]);
 
-  function select(next: Section) { setSection(next); setMessage(''); setError(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  function select(next: Section) {
+    // 목록 메뉴는 현재 생성·수정 쿼리를 이어받지 않아 같은 탭을 다시 눌러도 목록으로 돌아간다.
+    const toList = next === 'businesses' || next === 'portfolio';
+    const query = toList ? new URLSearchParams() : new URLSearchParams(searchParams.toString());
+    query.set('tab', sectionToTab[next]);
+    if (toList) setEditingCode('');
+    router.push(`/mypage?${query.toString()}`, { scroll: false });
+    setMessage(''); setError(''); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  async function refreshManaged() {
+    const [managed, applications] = await Promise.all([readJson<ManagedBusiness[]>('/partner/businesses'), profile?.memberType === 'business' ? readJson<Registration[]>('/partner/registrations') : Promise.resolve([])]);
+    setBusinesses(managed); setRegistrationRows(applications);
+  }
+  async function togglePublication(item: ManagedBusiness) {
+    if (savingVisibilityCode) return;
+    const status = item.publicationStatus === 'published' ? 'hidden' : 'published';
+    if (!window.confirm(`${item.name} 업체를 ${status === 'published' ? '노출' : '비노출'}하시겠습니까?`)) return;
+    setSavingVisibilityCode(item.businessCode); setError(''); setMessage('');
+    try {
+      await writeJson(`/partner/businesses/${item.businessCode}/publication`, 'PUT', { publicationStatus:status });
+      await refreshManaged();
+      window.alert(`업체가 ${status === 'published' ? '노출' : '비노출'} 상태로 변경되었습니다.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '공개 상태를 변경하지 못했습니다.'); }
+    finally { setSavingVisibilityCode(''); }
+  }
   async function saveProfile(event: FormEvent) {
     event.preventDefault(); if (saving || !profile) return;
     setSaving(true); setMessage(''); setError('');
-    try { const next = await writeJson<Profile>('/account/auth/profile', 'PUT', { displayName: name, email }); setProfile(next); setName(next.displayName); setEmail(next.email); setMessage('변경사항을 저장했습니다.'); }
+    try { const next = await writeJson<Profile>('/account/auth/profile', 'PUT', { displayName: name, email }); setProfile(next); setName(next.displayName); setEmail(next.email); window.alert('변경사항을 저장했습니다.'); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '저장에 실패했습니다.'); }
     finally { setSaving(false); }
   }
@@ -91,21 +147,21 @@ export default function MyPage() {
     event.preventDefault(); if (saving) return;
     if (newPassword.length < 8 || newPassword.length > 20 || newPassword !== confirmPassword) { setError('새 비밀번호는 8~20자이며 확인 값과 일치해야 합니다.'); return; }
     setSaving(true); setMessage(''); setError('');
-    try { await writeJson('/account/auth/password', 'POST', { currentPassword, newPassword, confirmPassword }); setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setMessage('비밀번호를 변경했습니다.'); }
+    try { await writeJson('/account/auth/password', 'POST', { currentPassword, newPassword, confirmPassword }); setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); window.alert('비밀번호를 변경했습니다.'); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '비밀번호 변경에 실패했습니다.'); }
     finally { setSaving(false); }
   }
 
   return <main className="mypage">
-    <header className="mypage-heading"><h1>마이페이지</h1><p>내 계정 정보와 파트너 신청, 업체 관리 정보를 확인하고 관리할 수 있습니다.</p></header>
+    <header className="mypage-heading"><h1>마이페이지</h1><p>내 계정 정보와 사업자회원 승인 현황, 업체 관리 정보를 확인할 수 있습니다.</p></header>
     {loading ? <p className="mypage-state" role="status">회원정보를 불러오는 중입니다.</p> : !profile ? <p className="mypage-state" role="alert">{error}</p> : <div className="mypage-layout">
       <aside className="mypage-sidebar">
         <div className="mypage-member"><span className="mypage-avatar"><Icon name="user" /></span><strong>{profile.displayName}</strong><span>{profile.memberType === 'business' ? '사업자회원' : '일반회원'} · 반갑습니다!</span></div>
-        <nav className="mypage-menu" aria-label="마이페이지 메뉴">{menus.filter(item => profile.memberType === 'business' ? item.key !== 'social' : !['businesses', 'applications'].includes(item.key)).map(item => <button key={item.key} type="button" className={`mypage-menu-item${section === item.key ? ' is-active' : ''}${item.key === 'businesses' || item.key === 'withdrawal' ? ' has-divider' : ''}`} aria-current={section === item.key ? 'page' : undefined} onClick={() => select(item.key)}><Icon name={item.icon}/>{item.label}</button>)}</nav>
+        <nav className="mypage-menu" aria-label="마이페이지 메뉴">{menus.filter(item => profile.memberType === 'business' ? item.key !== 'social' && (item.key !== 'portfolio' || (businesses?.length ?? 0)>0) : item.key !== 'applications' && (!['businesses','portfolio'].includes(item.key) || profile.memberType===null || (businessCreate && item.key === 'businesses') || (businesses?.length ?? 0)>0)).map(item => <button key={item.key} type="button" className={`mypage-menu-item${section === item.key ? ' is-active' : ''}${item.key === 'businesses' || item.key === 'withdrawal' ? ' has-divider' : ''}`} aria-current={section === item.key ? 'page' : undefined} onClick={() => select(item.key)}><Icon name={item.icon}/>{item.label}</button>)}</nav>
       </aside>
       <div className="mypage-content">
         <section className="mypage-card">
-          <h2>{menus.find(item => item.key === section)?.label}</h2>
+          {section !== 'portfolio' && !(section === 'businesses' && (businessCreate || !activeEditingCode)) && <h2>{section === 'applications' ? '사업자회원 신청 현황' : menus.find(item => item.key === section)?.label}</h2>}
           {section === 'profile' && <><p className="mypage-card-description">기본 회원정보를 확인하고 수정할 수 있습니다.</p><form className="mypage-form" onSubmit={saveProfile}>
             <label htmlFor="mypage-member-type">회원 유형</label><input id="mypage-member-type" value={profile.memberType === 'business' ? '사업자회원' : '일반회원'} readOnly aria-readonly="true" className="mypage-readonly"/><small>가입 후 회원 유형을 변경할 수 없습니다.</small>
             <label htmlFor="mypage-login-id">아이디</label><input id="mypage-login-id" value={profile.loginId} readOnly aria-readonly="true" className="mypage-readonly"/><small>아이디는 변경할 수 없습니다.</small>
@@ -120,13 +176,25 @@ export default function MyPage() {
             <div className="mypage-form-actions"><button type="submit" className="mypage-primary" disabled={saving}>{saving ? '변경 중...' : '비밀번호 변경'}</button></div>
           </form></> : <p className="mypage-empty">소셜 로그인 전용 계정입니다. 안전한 비밀번호 설정 기능은 준비 중입니다.</p>)}
           {section === 'social' && <><p className="mypage-card-description">연결된 소셜 로그인 계정을 확인할 수 있습니다.</p>{connections === null ? <p className="mypage-empty">연결 상태를 불러오지 못했습니다.</p> : (['kakao', 'naver'] as const).map(provider => <div className="mypage-provider" key={provider}><div><strong>{provider === 'kakao' ? '카카오' : '네이버'}</strong><span>{connections.includes(provider) ? '연결됨' : '연결되지 않음'}</span></div>{connections.includes(provider) ? <button className="mypage-secondary" type="button" disabled title="안전한 연결 해제 기능 준비 중">연결 해제 준비 중</button> : providers[provider] ? <button className="mypage-secondary" type="button" onClick={() => window.location.assign(`${api}/account/social/${provider}/start`)}>연결하기</button> : <button className="mypage-secondary" type="button" disabled>준비 중</button>}</div>)}<p className="mypage-hint">연결 시 소셜 인증과 기존 계정 인증을 거쳐야 합니다. 이메일만으로 계정이 연결되지 않습니다.</p></>}
-          {section === 'businesses' && <><p className="mypage-card-description">관리 권한이 연결된 업체만 표시됩니다.</p>{businesses === null ? <p className="mypage-empty">업체 정보를 불러오지 못했습니다.</p> : businesses.length ? <ul className="mypage-business-list">{businesses.map(b => <li key={b.businessCode}><div><strong>{b.name}</strong><span>승인 {b.approvalStatus} · 공개 {b.publicationStatus}</span></div><a className="mypage-secondary" href="/partner">관리하기</a></li>)}</ul> : <p className="mypage-empty">관리 중인 업체가 없습니다.</p>}<button type="button" className="mypage-text-action" onClick={() => select('applications')}>파트너 신청 안내 보기 →</button></>}
-          {section === 'applications' && <><p className="mypage-card-description">사업자회원 신청 상태를 확인할 수 있습니다.</p>{partnerApplication ? <div className="mypage-empty"><strong>{partnerApplication.businessName}</strong> · {partnerApplication.statusCode === 'pending' ? '검토 중' : partnerApplication.statusCode === 'approved' ? '승인' : '반려'}{partnerApplication.rejectionReason && <p>반려 사유: {partnerApplication.rejectionReason}</p>}</div> : <p className="mypage-empty">사업자회원 신청 내역을 확인할 수 없습니다.</p>}{applications?.length ? <p className="mypage-hint">기존 업체 신청 내역 {applications.length}건</p> : null}<p className="mypage-hint">승인과 업체 연결 전에는 관리 권한이 부여되지 않습니다.</p></>}
+          {section === 'businesses' && (businessCreate ? <>
+            <div className="mypage-business-create-heading"><h2>업체 무료 등록</h2><p>업체 정보를 입력하고 등록 신청을 진행할 수 있습니다.</p></div>
+            <BusinessProfileForm registration embedded topActions onCancel={() => router.push('/mypage?tab=business', { scroll:false })} onSaved={() => { void refreshManaged().catch(() => setError('업체 목록을 다시 불러오지 못했습니다.')); router.push('/mypage?tab=business', { scroll:false }); }} />
+          </> : activeEditingCode ? <BusinessProfileForm key={activeEditingCode} businessCode={activeEditingCode} embedded topActions onSaved={() => { setEditingCode(''); if (editFromUrl) router.push('/mypage?tab=business', { scroll:false }); void refreshManaged().catch(() => setError('업체 목록을 다시 불러오지 못했습니다.')); }} onCancel={() => { if (window.confirm('수정 중인 내용을 취소하시겠습니까?')) { setEditingCode(''); if (editFromUrl) router.push('/mypage?tab=business', { scroll:false }); } }} /> : <>
+            <div className="mypage-business-list-heading"><div><h2>내 업체 관리</h2><p className="mypage-card-description">승인 대기·승인·반려된 업체 신청과 관리 권한이 연결된 업체를 확인할 수 있습니다.</p></div><button type="button" className="mypage-primary" onClick={() => router.push('/mypage?tab=business&action=create', { scroll:false })}>업체 무료 등록</button></div>
+            {businesses === null || (profile.memberType === 'business' && registrationRows === null) ? <p className="mypage-empty">업체 정보를 불러오는 중입니다.</p> : businesses.length || registrationRows?.some(item => item.statusCode === 'pending' || item.statusCode === 'rejected') ? <PartnerBusinessCards businesses={businesses} registrations={registrationRows ?? []} savingCode={savingVisibilityCode} onToggle={item => void togglePublication(item)} onEdit={setEditingCode} onPaid={setPaidCode} /> : <p className="mypage-empty">관리 중인 업체와 등록 신청이 없습니다.</p>}<button type="button" className="mypage-text-action" onClick={() => select('applications')}>사업자 승인 현황 보기 →</button>
+          </>)}
+          {section === 'portfolio' && (businesses === null ? <p className="mypage-empty">업체 정보를 불러오는 중입니다.</p> : <PortfolioManagement businesses={businesses}/>)}
+          {paidCode && <PaidBusinessModal code={paidCode} onClose={() => setPaidCode('')} onApplied={() => void refreshManaged()} />}
+          {section === 'applications' && <><p className="mypage-card-description">사업자회원 가입 신청 및 승인 상태를 확인할 수 있습니다.</p>{partnerApplication ? <div className="mypage-empty"><strong>{profile.displayName}({profile.loginId})</strong> · {partnerApplication.statusCode === 'pending' ? '검토 중' : partnerApplication.statusCode === 'approved' ? '승인' : '반려'}{partnerApplication.rejectionReason && <p>반려 사유: {partnerApplication.rejectionReason}</p>}</div> : <p className="mypage-empty">사업자회원 신청 내역을 확인할 수 없습니다.</p>}{applications?.length ? <p className="mypage-hint">업체 등록 신청 내역 {applications.length}건</p> : null}{partnerApplication?.statusCode === 'approved' ? <p className="mypage-hint">{businesses === null ? '업체 연결 정보를 확인하는 중입니다.' : businesses.length > 0 ? '사업자회원 승인이 완료되었습니다. 연결된 업체는 내 업체 관리에서 관리할 수 있습니다.' : '사업자회원 승인이 완료되었습니다. 업체 관리 권한은 업체 연결 후 이용할 수 있습니다.'}</p> : partnerApplication?.statusCode === 'pending' ? <p className="mypage-hint">사업자회원 가입 신청을 검토 중입니다. 승인 결과를 기다려 주세요.</p> : partnerApplication?.statusCode === 'rejected' ? <p className="mypage-hint">사업자회원 가입 신청이 반려되었습니다. 반려 사유를 확인해 주세요.</p> : null}</>}
           {section === 'withdrawal' && <><p className="mypage-card-description">회원 탈퇴 시 계정 이용과 연결된 관리 권한에 영향이 있을 수 있습니다.</p><p className="mypage-empty">안전한 본인 확인과 업체 관리 권한 정리 절차를 준비 중입니다. 현재는 마이페이지에서 탈퇴할 수 없습니다.</p></>}
           {error && <p className="mypage-feedback is-error" role="alert">{error}</p>}{message && <p className="mypage-feedback" role="status">{message}</p>}
         </section>
-        {section === 'profile' && <div className="mypage-shortcuts">{(profile.memberType === 'business' ? [['businesses','내 업체 관리','연결된 업체와 관리 권한을 확인하세요.','store'],['applications','사업자 신청','실제 심사 상태를 확인하세요.','file'],['security','계정 보안','비밀번호와 계정 보안을 관리하세요.','lock']] : [['security','계정 보안','비밀번호와 계정 보안을 관리하세요.','lock']] as string[][]).map(([key,title,description,icon]) => <div className="mypage-shortcut" key={key}><Icon name={icon}/><h3>{title}</h3><p>{description}</p><button type="button" onClick={() => select(key as Section)}>바로가기 →</button></div>)}</div>}
+        {section === 'profile' && <div className="mypage-shortcuts">{(profile.memberType === 'business' ? [['businesses','내 업체 관리','연결된 업체와 관리 권한을 확인하세요.','store'],['applications','사업자 승인 현황','사업자회원 승인 상태를 확인하세요.','file'],['security','계정 보안','비밀번호와 계정 보안을 관리하세요.','lock']] : [['security','계정 보안','비밀번호와 계정 보안을 관리하세요.','lock']] as string[][]).map(([key,title,description,icon]) => <div className="mypage-shortcut" key={key}><Icon name={icon}/><h3>{title}</h3><p>{description}</p><button type="button" onClick={() => select(key as Section)}>바로가기 →</button></div>)}</div>}
       </div>
     </div>}
   </main>;
+}
+
+export default function MyPage() {
+  return <Suspense fallback={<main className="mypage"><p className="mypage-state" role="status">회원정보를 불러오는 중입니다.</p></main>}><MyPageContent /></Suspense>;
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { SignupAgreements, requiredPolicyDocumentsAvailable } from '../../../../components/SignupAgreements';
+import { SignupAgreements } from '../../../../components/SignupAgreements';
 import { SignupEmailVerification } from '../../../../components/SignupEmailVerification';
 import '../../login/login.css';
 import '../signup.css';
@@ -50,6 +50,7 @@ export default function SocialSignupPage() {
   const [localPassword, setLocalPassword] = useState('');
   const [localAccount, setLocalAccount] = useState<LocalAccount | null>(null);
   const [working, setWorking] = useState(false);
+  const [signupAvailable, setSignupAvailable] = useState(false);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -68,6 +69,8 @@ export default function SocialSignupPage() {
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [router]);
+
+  useEffect(() => { void fetch(`${api}/account/social/signup-status`, { cache:'no-store' }).then(response => response.ok ? response.json() : null).then(value => setSignupAvailable(value?.available === true)).catch(() => undefined); }, []);
 
   async function checkLoginId() {
     setMessage('');
@@ -94,7 +97,7 @@ export default function SocialSignupPage() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255) { setMessage('올바른 이메일 주소를 입력해 주세요.'); return; }
     if (!emailVerified) { setMessage('이메일 인증을 완료해 주세요.'); return; }
     if (!terms || !privacy) { setMessage('필수 약관에 동의해 주세요.'); return; }
-    if (!requiredPolicyDocumentsAvailable) { setMessage('필수 약관 문서가 준비되지 않아 회원가입할 수 없습니다.'); return; }
+    if (!signupAvailable) { setMessage('필수 약관 문서가 준비되지 않아 회원가입할 수 없습니다.'); return; }
     setWorking(true);
     try {
       await post('/account/social/register', { loginId: normalized, displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing });
@@ -139,7 +142,7 @@ export default function SocialSignupPage() {
         <SignupEmailVerification id="social-signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="social" />
         <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} onAllChange={checked => { setTerms(checked); setPrivacy(checked); setMarketing(checked); }} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); }} />
         {message && <p className="member-login-error" role="alert">{message}</p>}
-        <button className="member-login-submit" type="submit" disabled={working || !requiredPolicyDocumentsAvailable || !terms || !privacy}>{working ? '처리 중…' : '가입 완료'}</button>
+        <button className="member-login-submit" type="submit" disabled={working || !signupAvailable || !terms || !privacy}>{working ? '처리 중…' : '가입 완료'}</button>
       </form>
       <div className="social-signup-link"><p>이미 오픈다모아 계정이 있으신가요?</p><button type="button" onClick={() => { setLinkMode(true); setMessage(''); }}>기존 계정에 연결하기</button></div>
     </> : <div className="social-signup-link-flow">

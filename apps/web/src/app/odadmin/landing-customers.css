@@ -1,0 +1,39 @@
+.landing-admin { width:100%; color:#172849; }
+.landing-head,.landing-payment-head { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.landing-head h2 { margin:0 0 5px; font-size:22px; }
+.landing-head p,.landing-note { margin:0; color:#627087; font-size:13px; }
+.landing-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:18px 0; }
+.landing-summary>div { display:flex; flex-direction:column; gap:7px; padding:15px 17px; border:1px solid #dce6f2; border-radius:10px; background:#fff; }
+.landing-summary span,.landing-total { color:#627087; font-size:13px; }
+.landing-summary strong { font-size:21px; }
+.landing-filters { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin-bottom:12px; }
+.landing-filters label,.landing-field-grid label { display:flex; flex-direction:column; gap:5px; font-size:13px; font-weight:600; }
+.landing-filters label:first-child { min-width:230px; flex:1; }
+.landing-filters input,.landing-filters select,.landing-field-grid input,.landing-field-grid select,.landing-payment-form input { width:100%; height:38px; padding:0 10px; border:1px solid #cfdbea; border-radius:7px; background:#fff; color:#172849; font:inherit; }
+.landing-filters button,.landing-actions button,.landing-payment-head button,.landing-payment-table button,.landing-table-wrap button:not(.landing-name) { min-height:38px; padding:6px 12px; border:1px solid #dce6f2; border-radius:7px; background:#fff; color:#172849; cursor:pointer; }
+.landing-filters button { background:#172849; color:#fff; }
+.landing-total { margin:0 0 8px; }
+.landing-table-wrap,.landing-payment-table { width:100%; overflow-x:auto; border:1px solid #dce6f2; border-radius:9px; background:#fff; }
+.landing-table-wrap table,.landing-payment-table table { width:100%; border-collapse:collapse; white-space:nowrap; font-size:13px; }
+.landing-table-wrap th,.landing-table-wrap td,.landing-payment-table th,.landing-payment-table td { padding:10px 11px; border-bottom:1px solid #e8eef5; text-align:left; }
+.landing-table-wrap th,.landing-payment-table th { background:#f6f8fc; color:#415572; font-weight:700; }
+.landing-table-wrap td a { display:block; color:#244b82; font-size:12px; }
+.landing-name { padding:0; border:0; background:none; color:#172849; font-weight:700; cursor:pointer; }
+.landing-table-wrap .is-expired { color:#b52b3c; font-weight:700; }
+.landing-table-wrap .is-expiring { color:#c46222; font-weight:700; }
+.landing-empty { padding:20px; text-align:center; color:#627087; }
+.landing-message,.landing-error { padding:9px 11px; border-radius:7px; font-size:13px; }
+.landing-message { background:#eff9f2; color:#176334; }.landing-error { background:#fff0f4; color:#bb2440; }
+.landing-backdrop { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; padding:16px; background:#0a1a34a6; }
+.landing-modal { width:min(900px,100%); max-height:calc(100vh - 32px); display:flex; flex-direction:column; border-radius:12px; background:#fff; box-shadow:0 20px 60px #07152c44; }
+.landing-modal>header { display:flex; align-items:center; justify-content:space-between; padding:15px 20px; border-bottom:1px solid #e0e8f1; }
+.landing-modal h3,.landing-payments h4 { margin:0; font-size:18px; }.landing-modal>header button { border:0; background:none; font-size:26px; cursor:pointer; }
+.landing-modal-content { overflow:auto; padding:18px 20px 22px; }
+.landing-field-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.landing-field-grid label { min-width:0; }.landing-field-grid small { min-height:12px; color:#627087; font-weight:400; }
+.landing-field-grid .landing-wide { grid-column:1/-1; }.landing-field-grid textarea { min-height:75px; padding:9px 10px; border:1px solid #cfdbea; border-radius:7px; resize:vertical; font:inherit; }
+.landing-field-grid .landing-checkbox { flex-direction:row; align-items:center; gap:8px; padding-top:19px; }.landing-field-grid .landing-checkbox input { width:16px; height:16px; margin:0; }
+.landing-note { margin-top:12px; }.landing-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }.landing-actions .admin-primary { border-color:#f20b35; background:#f20b35; color:#fff; }
+.landing-payments { margin-top:22px; padding-top:17px; border-top:1px solid #dce6f2; }.landing-payment-head { margin-bottom:12px; }.landing-payment-head span { display:block; margin-top:5px; color:#627087; font-size:12px; }.landing-payment-form { margin-top:16px; padding:15px; border:1px solid #dce6f2; border-radius:9px; background:#fafcff; }.landing-payment-form h5 { margin:0 0 12px; font-size:15px; }
+@media(max-width:800px) { .landing-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }.landing-head { align-items:start; }.landing-filters label:first-child { flex-basis:100%; } }
+@media(max-width:550px) { .landing-head { flex-direction:column; }.landing-summary { gap:8px; }.landing-field-grid { grid-template-columns:1fr; }.landing-payment-head { align-items:start; flex-direction:column; }.landing-modal-content { padding:14px; } }

@@ -5,4 +5,5 @@ import { CategoryRepository } from './category.repository';
 export class CategoryService {
   constructor(private readonly repository: CategoryRepository) {}
   list() { return this.repository.list(); }
+  menus() { return this.repository.menus(); }
 }

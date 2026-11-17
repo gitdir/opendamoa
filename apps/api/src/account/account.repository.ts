@@ -16,6 +16,11 @@ export class AccountRepository {
     return result.rows[0] ?? null;
   }
 
+  async businessApprovalStatus(userIdx: number): Promise<string | null> {
+    const result = await sql<{ statusCode: string | null }>`SELECT CASE WHEN EXISTS(SELECT 1 FROM partner_applications WHERE user_idx=${userIdx} AND status_code='approved') THEN 'approved' ELSE (SELECT status_code FROM partner_applications WHERE user_idx=${userIdx} ORDER BY idx DESC LIMIT 1) END AS statusCode`.execute(this.database.db);
+    return result.rows[0]?.statusCode ?? null;
+  }
+
   async loginIdExists(loginId: string): Promise<boolean> {
     const result = await sql<{ found: number }>`SELECT 1 AS found FROM users WHERE login_id = ${loginId} LIMIT 1`.execute(this.database.db);
     return result.rows.length > 0;
@@ -31,7 +36,10 @@ export class AccountRepository {
   }
 
   async createSession(userIdx: number, tokenHash: string, expiresAt: Date): Promise<void> {
-    await sql`INSERT INTO account_sessions (user_idx, token_hash, expires_at) VALUES (${userIdx}, ${tokenHash}, ${expiresAt})`.execute(this.database.db);
+    await this.database.db.transaction().execute(async trx => {
+      await sql`INSERT INTO account_sessions (user_idx, token_hash, expires_at) VALUES (${userIdx}, ${tokenHash}, ${expiresAt})`.execute(trx);
+      await sql`UPDATE users SET last_login_at = NOW(6) WHERE idx = ${userIdx}`.execute(trx);
+    });
   }
 
   async findSession(tokenHash: string): Promise<Omit<AccountRow, 'passwordHash'> | null> {
@@ -66,7 +74,7 @@ export class AccountRepository {
   }
 
   async memberBusinesses(userIdx: number) {
-    const result = await sql<{ businessCode: string; name: string; approvalStatus: string; publicationStatus: string; operationalStatus: string }>`SELECT b.business_code AS businessCode, b.name, b.approval_status AS approvalStatus, b.publication_status AS publicationStatus, b.operational_status AS operationalStatus FROM business_managers bm JOIN businesses b ON b.idx = bm.business_idx JOIN users u ON u.idx=bm.user_idx WHERE bm.user_idx = ${userIdx} AND u.member_type='business' AND u.status_code='active' AND EXISTS(SELECT 1 FROM partner_applications p WHERE p.user_idx=u.idx AND p.status_code='approved') AND b.operational_status = 'active' ORDER BY bm.idx DESC`.execute(this.database.db);
+    const result = await sql<{ businessCode: string; name: string; approvalStatus: string; publicationStatus: string; operationalStatus: string }>`SELECT b.business_code AS businessCode, b.name, b.approval_status AS approvalStatus, b.publication_status AS publicationStatus, b.operational_status AS operationalStatus FROM business_managers bm JOIN businesses b ON b.idx = bm.business_idx JOIN users u ON u.idx=bm.user_idx WHERE bm.user_idx = ${userIdx} AND u.status_code='active' AND (u.member_type='general' OR (u.member_type='business' AND EXISTS(SELECT 1 FROM partner_applications p WHERE p.user_idx=u.idx AND p.status_code='approved'))) AND b.operational_status='active' ORDER BY bm.idx DESC`.execute(this.database.db);
     return result.rows;
   }
 

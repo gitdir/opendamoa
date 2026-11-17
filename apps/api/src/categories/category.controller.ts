@@ -6,4 +6,6 @@ export class CategoryController {
   constructor(private readonly service: CategoryService) {}
   @Get()
   list() { return this.service.list(); }
+  @Get('menus')
+  menus() { return this.service.menus(); }
 }

@@ -1,0 +1,37 @@
+.scroll-to-top {
+  position:fixed;
+  right:60px;
+  bottom:24px;
+  z-index:40;
+  display:flex;
+  width:56px;
+  height:56px;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:1px;
+  border:0;
+  border-radius:50%;
+  background:#172b4d;
+  box-shadow:0 4px 14px rgba(12,28,77,.2);
+  color:#fff;
+  cursor:pointer;
+  opacity:0;
+  pointer-events:none;
+  transform:translateY(8px);
+  transition:background-color .2s ease,opacity .2s ease,transform .2s ease;
+}
+.scroll-to-top.is-visible { opacity:1; pointer-events:auto; transform:translateY(0); }
+.scroll-to-top:hover { background:#ed174c; }
+.scroll-to-top:focus-visible { outline:3px solid #ed174c; outline-offset:3px; }
+.scroll-to-top svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+.scroll-to-top span { font-size:11px; font-weight:800; line-height:1; }
+@media (max-width:767px) {
+  .scroll-to-top { right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); width:48px; height:48px; }
+  .scroll-to-top.is-above-mobile-cta { bottom:calc(84px + env(safe-area-inset-bottom)); }
+  .scroll-to-top svg { width:15px; height:15px; }
+  .scroll-to-top span { font-size:10px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .scroll-to-top { transition:none; }
+}

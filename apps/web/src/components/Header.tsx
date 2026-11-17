@@ -4,55 +4,106 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 
 import { Container } from './Container';
 // import { SearchModal } from './SearchModal';
 import { MobileDrawer } from './MobileDrawer';
-import { publicNavigation } from '../config/publicNavigation';
-export function Header() {
+import { openBusinessRegistration as checkBusinessRegistration } from './openBusinessRegistration';
+import type { NavigationItem } from '../config/publicNavigation';
+type Member = { displayName: string; loginId: string; memberType: 'general' | 'business' | null; roleCode: string; canManage: boolean };
+const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+export function Header({ navigation }: { navigation: NavigationItem[] }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   // const [searchOpen, setSearchOpen] = useState(false);
   const [signupOpen, setSignupOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [account, setAccount] = useState<Member | null | undefined>(undefined);
+  const [sessionError, setSessionError] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
   const signupRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
   // const searchTrigger = useRef<HTMLButtonElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   // function closeSearch() { setSearchOpen(false); requestAnimationFrame(() => searchTrigger.current?.focus()); }
   function closeMenu(restoreFocus = true) { setOpen(false); if (restoreFocus) requestAnimationFrame(() => menuTrigger.current?.focus()); }
   const registrationChecking = useRef(false);
-  async function openBusinessRegistration(event: ReactMouseEvent<HTMLAnchorElement>) {
-    event.preventDefault();
-    if (registrationChecking.current) return;
-    registrationChecking.current = true;
-    try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/account/auth/me`, { credentials: 'include', cache: 'no-store' });
-      if (response.ok) window.location.assign('/register-business');
-      else if (response.status === 401) window.location.assign('/login?type=business');
-      else window.alert('로그인 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
-    } catch {
-      window.alert('로그인 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
-    } finally { registrationChecking.current = false; }
-  }
   useEffect(() => {
-    function close(event: MouseEvent) { if (signupRef.current && !signupRef.current.contains(event.target as Node)) setSignupOpen(false); }
-    function escape(event: globalThis.KeyboardEvent) { if (event.key === 'Escape') setSignupOpen(false); }
+    let active = true;
+    let requestVersion = 0;
+    async function loadAccount() {
+      const version = ++requestVersion;
+      const current = () => active && version === requestVersion;
+      try {
+        const response = await fetch(`${api}/account/auth/me`, { credentials: 'include', cache: 'no-store' });
+        if (!response.ok) { if (current()) { setAccount(response.status === 401 ? null : undefined); setSessionError(response.status !== 401); } return; }
+        const member = await response.json() as Omit<Member, 'canManage'>;
+        if (!current()) return;
+        setAccount({ ...member, canManage: member.roleCode === 'admin' });
+        setSessionError(false);
+        // 업체 관리 링크는 계정 유형만으로 표시하지 않고 서버의 실제 관리 가능 목록으로 확인한다.
+        if (member.memberType === 'business' || member.memberType === 'general') {
+          try {
+            const businesses = await fetch(`${api}/partner/businesses`, { credentials: 'include', cache: 'no-store' });
+            if (businesses.ok) {
+              const rows = await businesses.json() as unknown;
+              if (current()) setAccount({ ...member, canManage: Array.isArray(rows) && rows.length > 0 });
+            }
+          } catch { /* 관리 업체 조회 실패는 확인된 로그인 상태를 바꾸지 않습니다. */ }
+        }
+      } catch { if (current()) { setAccount(undefined); setSessionError(true); } }
+    }
+    function loginSucceeded(event: Event) {
+      const member = (event as CustomEvent<Pick<Member, 'displayName' | 'loginId' | 'memberType'> & { roleCode?: string }>).detail;
+      if (!member || typeof member.loginId !== 'string' || typeof member.displayName !== 'string') return;
+      // 로그인 API가 확정한 계정을 즉시 표시하고, 이전 세션 조회 응답은 무시합니다.
+      requestVersion++;
+      setAccount({ ...member, roleCode: member.roleCode ?? (member.memberType === 'business' ? 'partner' : 'user'), canManage: false });
+      setSessionError(false);
+      void loadAccount();
+    }
+    void loadAccount();
+    window.addEventListener('focus', loadAccount);
+    window.addEventListener('opendamoa:login-succeeded', loginSucceeded);
+    return () => { active = false; window.removeEventListener('focus', loadAccount); window.removeEventListener('opendamoa:login-succeeded', loginSucceeded); };
+  }, []);
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true); setLogoutError('');
+    try {
+      const response = await fetch(`${api}/account/auth/logout`, { method: 'POST', credentials: 'include' });
+      if (!response.ok) throw new Error();
+      setAccount(null); setAccountOpen(false); setOpen(false); window.location.assign('/');
+    } catch { setLogoutError('로그아웃하지 못했습니다. 다시 시도해 주세요.'); }
+    finally { setLoggingOut(false); }
+  }
+  function openBusinessRegistration(event: ReactMouseEvent<HTMLAnchorElement>) { void checkBusinessRegistration(event, registrationChecking); }
+  useEffect(() => {
+    function close(event: MouseEvent) { if (signupRef.current && !signupRef.current.contains(event.target as Node)) setSignupOpen(false); if (accountRef.current && !accountRef.current.contains(event.target as Node)) setAccountOpen(false); }
+    function escape(event: globalThis.KeyboardEvent) { if (event.key === 'Escape') { setSignupOpen(false); setAccountOpen(false); } }
     document.addEventListener('mousedown', close); document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape); };
   }, []);
+  useEffect(() => { setAccountOpen(false); }, [pathname]);
   const active = (href: string) => pathname === href || pathname.startsWith(`${href}/`) || (href === '/signs' && /^\/business\/[A-Za-z0-9]{12}$/.test(pathname));
+  const navigationActive = (item: NavigationItem) => active(item.href) || !!item.children?.some(child => active(child.href));
   return <header className="site-header">
     <Container className="header-inner">
       <a href="/" className="header-logo" aria-label="오픈다모아 홈">오픈<span className="header-logo-muted">다모아</span></a>
       <nav aria-label="주 메뉴" className="header-nav">
-        {publicNavigation.map(item => <a key={item.href} href={item.href} aria-current={pathname === item.href ? 'page' : active(item.href) ? 'location' : undefined} className={`header-nav-link ${active(item.href) ? 'is-active' : ''}`}>{item.label}</a>)}
+        {navigation.map(item => <a key={item.href} href={item.href} aria-current={pathname === item.href ? 'page' : navigationActive(item) ? 'location' : undefined} className={`header-nav-link ${navigationActive(item) ? 'is-active' : ''}`}>{item.label}{!!item.isEvent && <span className="navigation-event">이벤트</span>}</a>)}
       </nav>
       <div className="header-actions">
         {/* <button ref={searchTrigger} type="button" className="header-search" aria-label="업체 검색 열기" onClick={() => setSearchOpen(true)}><SearchIcon /></button> */}
-        <a href="/login" className="header-auth">로그인</a>
-        <div ref={signupRef} className="header-signup-menu"><button type="button" className="header-auth" aria-expanded={signupOpen} aria-controls="header-signup-options" onClick={() => setSignupOpen(value => !value)}>회원가입</button><div id="header-signup-options" className="header-signup-options" hidden={!signupOpen}><a href="/signup" onClick={() => setSignupOpen(false)}>일반회원 가입</a><a href="/signup/business" onClick={() => setSignupOpen(false)}>사업자회원 가입</a></div></div>
-        <a href="/register-business" className="header-register" onClick={openBusinessRegistration}>업체 등록</a>
+        <div className="header-auth-slot">{account === null && <><a href="/login" className="header-auth">로그인</a>
+        <div ref={signupRef} className="header-signup-menu"><button type="button" className="header-auth" aria-expanded={signupOpen} aria-controls="header-signup-options" onClick={() => setSignupOpen(value => !value)}>회원가입</button><div id="header-signup-options" className="header-signup-options" hidden={!signupOpen}><a href="/signup" onClick={() => setSignupOpen(false)}>일반회원 가입</a><a href="/signup/business" onClick={() => setSignupOpen(false)}>사업자회원 가입</a></div></div></>}
+        {account && <div ref={accountRef} className="header-account-menu"><button type="button" className="header-account-trigger" aria-expanded={accountOpen} aria-controls="header-account-options" onClick={() => setAccountOpen(value => !value)}><ProfileIcon /><span className="header-account-name">{account.displayName || account.loginId}</span><ChevronIcon open={accountOpen} /></button><div id="header-account-options" className="header-account-options" hidden={!accountOpen}><div className="header-account-summary"><strong>{account.displayName || account.loginId}</strong><span>{account.roleCode === 'admin' ? '관리자' : account.memberType === 'business' ? '사업자회원' : '일반회원'}</span></div>{account.roleCode === 'admin' ? <a href="/odadmin" onClick={() => setAccountOpen(false)}>관리자 페이지</a> : <a href="/mypage" onClick={() => setAccountOpen(false)}>마이페이지</a>}{account.canManage && <a href="/mypage?tab=business" onClick={() => setAccountOpen(false)}>내 업체 관리</a>}<button type="button" disabled={loggingOut} onClick={logout}>로그아웃</button>{logoutError && <p role="alert">{logoutError}</p>}</div></div>}</div>
       </div>
       <div className="header-mobile-actions">{/* <button type="button" className="header-search" aria-label="업체 검색 열기" onClick={event => { searchTrigger.current = event.currentTarget; setSearchOpen(true); }}><SearchIcon /></button> */}<button ref={menuTrigger} type="button" aria-label="메뉴 열기" aria-expanded={open} aria-controls="mobile-navigation" onClick={() => setOpen(true)} className="header-menu-button">☰</button></div>
     </Container>
-    <MobileDrawer open={open} onClose={closeMenu} onRegister={openBusinessRegistration} />
+    <MobileDrawer navigation={navigation} open={open} onClose={closeMenu} onRegister={openBusinessRegistration} account={account} sessionError={sessionError} onLogout={logout} loggingOut={loggingOut} logoutError={logoutError} />
     {/* {searchOpen && <SearchModal onClose={closeSearch} />} */}
   </header>;
 }
+
+function ProfileIcon() { return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.7 3.1-6 7-6s7 2.3 7 6" /></svg>; }
+function ChevronIcon({ open }: { open: boolean }) { return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={open ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} /></svg>; }
 
 /* function SearchIcon() { return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" width="24" height="24"><circle cx="10.8" cy="10.8" r="7.2" stroke="currentColor" strokeWidth="1.8" /><path d="m16.3 16.3 4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>; } */

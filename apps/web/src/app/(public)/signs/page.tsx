@@ -1,11 +1,12 @@
 import { BusinessCard } from '../../../components/BusinessCard';
-import { BusinessPagination } from '../../../components/BusinessPagination';
+import { Pagination } from '../../../components/Pagination';
 import { SignFilterForm } from '../../../components/SignFilterForm';
 import { redirect } from 'next/navigation';
 import { getPublicApi, toBusiness, type BusinessPage } from '../../../lib/businessApi';
+import { businessListContext } from '../../../lib/businessListContext';
 
 type Query = Record<string, string | string[] | undefined>;
-type FilterOptions = { regions: Array<{ name: string; districts: string[] }>; productionTypes: string[] };
+type FilterOptions = { regions: Array<{ code: string; name: string; displayName: string; aliases: string[]; districts: string[] }>; productionTypes: string[] };
 export default async function SignBusinessesPage({ searchParams }: { searchParams: Promise<Query> }) {
   const raw = await searchParams;
   const value = (key: string) => typeof raw[key] === 'string' ? (raw[key] as string).trim() : '';
@@ -15,18 +16,20 @@ export default async function SignBusinessesPage({ searchParams }: { searchParam
   const types = (Array.isArray(raw.type) ? raw.type : raw.type ? [raw.type] : []).map(type => type.trim());
   const pageValue = value('page');
   const page = /^[1-9]\d*$/.test(pageValue) && Number(pageValue) <= 100000 ? Number(pageValue) : 1;
+  const listQuery = businessListContext({ list: 'signs', page: String(page), q: keyword, region, district, type: types }).query;
   let options: FilterOptions | null = null;
   let results: BusinessPage | null = null;
   let error = false;
   try { options = await getPublicApi<FilterOptions>('/businesses/sign-filters'); }
   catch { error = true; }
+  const selectedRegion = options?.regions.find(item => [item.code,item.name,item.displayName,...item.aliases].includes(region));
   const invalid = [keyword, region, district].some(item => item.length > 100)
     || Boolean(district && !region)
     || types.length > (options?.productionTypes.length ?? 11)
     || types.some(type => !options?.productionTypes.includes(type))
-    || Boolean(region && !options?.regions.some(item => item.name === region && (!district || item.districts.includes(district))));
+    || Boolean(region && (!selectedRegion || district && !selectedRegion.districts.includes(district)));
   if (!invalid && !error) {
-    const params = new URLSearchParams({ legacySign: 'true', pageSize: '12', page: String(page) });
+    const params = new URLSearchParams({ category: 'signs', pageSize: '12', page: String(page) });
     if (keyword) params.set('q', keyword);
     if (region) params.set('region', region);
     if (district) params.set('district', district);
@@ -48,6 +51,6 @@ export default async function SignBusinessesPage({ searchParams }: { searchParam
     <h1 className="signs-page-title">간판업체</h1>
     <p className="signs-page-intro">등록된 간판업체를 이름, 제작 종류, 지역으로 찾아보세요.</p>
     {options && <SignFilterForm keyword={keyword} initialRegion={region} initialDistrict={district} selectedTypes={types} regions={options.regions} productionTypes={options.productionTypes} />}
-    {invalid && !error ? <p className="results-empty" role="alert">검색 조건이 올바르지 않습니다. 지역과 제작종류를 다시 선택해 주세요.</p> : error ? <p className="results-empty" role="status">업체 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p> : results?.items.length ? <><div className="business-grid signs-grid">{results.items.map(item => <BusinessCard key={item.businessCode} business={toBusiness(item)} />)}</div><BusinessPagination pathname="/signs" query={{ ...(keyword ? { q: keyword } : {}), ...(region ? { region } : {}), ...(district ? { district } : {}), ...(types.length ? { type: [...new Set(types)] } : {}) }} page={results.pagination.page} totalPages={results.pagination.totalPages} /></> : <p className="results-empty">조건에 맞는 간판업체가 없습니다.</p>}
+    {invalid && !error ? <p className="results-empty" role="alert">검색 조건이 올바르지 않습니다. 지역과 제작종류를 다시 선택해 주세요.</p> : error ? <p className="results-empty" role="status">업체 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p> : results?.items.length ? <><div className="business-grid signs-grid">{results.items.map(item => <BusinessCard key={item.businessCode} business={toBusiness(item)} listQuery={listQuery} />)}</div><Pagination pathname="/signs" query={{ ...(keyword ? { q: keyword } : {}), ...(region ? { region } : {}), ...(district ? { district } : {}), ...(types.length ? { type: [...new Set(types)] } : {}) }} page={results.pagination.page} totalPages={results.pagination.totalPages} ariaLabel="업체 목록 페이지" /></> : <p className="results-empty">조건에 맞는 간판업체가 없습니다.</p>}
   </main>;
 }

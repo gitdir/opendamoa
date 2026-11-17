@@ -1,0 +1,9 @@
+.portfolio-thumbnail-grid { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:8px; margin-top:16px; }
+.portfolio-thumbnail { position:relative; display:flex; min-width:0; aspect-ratio:1/1; align-items:center; justify-content:center; overflow:hidden; border:1px solid #e1e8f0; border-radius:10px; background:#f1f5f9; color:#64748b; font-size:13px; text-align:center; }
+.portfolio-thumbnail img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; object-position:center; transition:transform 300ms ease; }
+.portfolio-thumbnail:hover img,.portfolio-thumbnail:focus-visible img { transform:scale(1.05); }
+.portfolio-thumbnail:focus-visible { outline:2px solid #f00638; outline-offset:2px; }
+@media(prefers-reduced-motion:reduce) { .portfolio-thumbnail img { transition:none; } .portfolio-thumbnail:hover img,.portfolio-thumbnail:focus-visible img { transform:none; } }
+@media(max-width:1100px) { .portfolio-thumbnail-grid { grid-template-columns:repeat(6,minmax(0,1fr)); } }
+@media(max-width:760px) { .portfolio-thumbnail-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media(max-width:560px) { .portfolio-thumbnail-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }

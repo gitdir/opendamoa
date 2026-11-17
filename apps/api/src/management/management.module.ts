@@ -11,19 +11,22 @@ import { SocialController } from '../account/social.controller';
 import { SocialOAuthService } from '../account/social-oauth.service';
 import { SocialRepository } from '../account/social.repository';
 import { SocialService } from '../account/social.service';
-import { AdminApplicationController, AdminManagementController, BusinessApplicationController, PartnerBusinessController } from './management.controller';
+import { AdminApplicationController, AdminManagementController, BusinessApplicationController, BusinessImageController, PartnerBusinessController, PartnerRegistrationController } from './management.controller';
 import { ManagementRepository } from './management.repository';
 import { ManagementService } from './management.service';
 import { AdminPartnerApplicationController, BusinessSignupController, MemberBusinessApplicationController } from './business-membership.controller';
 import { BusinessMembershipRepository } from './business-membership.repository';
 import { BusinessMembershipService } from './business-membership.service';
-import { AdminBusinessPortfolioController, AdminPortfolioController, PartnerBusinessPortfolioController, PartnerPortfolioController } from './portfolio.controller';
+import { AdminBusinessPortfolioController, AdminPortfolioController, PartnerBusinessPortfolioController, PartnerPortfolioController, PartnerPortfolioOptionsController } from './portfolio.controller';
 import { PortfolioRepository } from './portfolio.repository';
 import { PortfolioService } from './portfolio.service';
+import { PartnerPaidController, AdminPaidController } from '../paid/paid.controller';
+import { PaidService } from '../paid/paid.service';
 
 @Module({
   imports: [AdminModule],
-  controllers: [AccountController, EmailVerificationController, SocialController, BusinessSignupController, MemberBusinessApplicationController, AdminPartnerApplicationController, BusinessApplicationController, AdminApplicationController, AdminManagementController, PartnerBusinessController, AdminBusinessPortfolioController, AdminPortfolioController, PartnerBusinessPortfolioController, PartnerPortfolioController],
-  providers: [AccountRepository, AccountService, EmailVerificationRepository, EmailVerificationService, AccountGuard, SocialOAuthService, SocialRepository, SocialService, BusinessMembershipRepository, BusinessMembershipService, ManagementRepository, ManagementService, PortfolioRepository, PortfolioService],
+  controllers: [PartnerPaidController, AdminPaidController, AccountController, EmailVerificationController, SocialController, BusinessSignupController, MemberBusinessApplicationController, AdminPartnerApplicationController, BusinessApplicationController, BusinessImageController, PartnerRegistrationController, AdminBusinessPortfolioController, AdminPortfolioController, PartnerBusinessPortfolioController, PartnerPortfolioController, PartnerPortfolioOptionsController, AdminApplicationController, AdminManagementController, PartnerBusinessController],
+  providers: [PaidService, AccountRepository, AccountService, EmailVerificationRepository, EmailVerificationService, AccountGuard, SocialOAuthService, SocialRepository, SocialService, BusinessMembershipRepository, BusinessMembershipService, ManagementRepository, ManagementService, PortfolioRepository, PortfolioService],
+  exports: [AccountService],
 })
 export class ManagementModule {}

@@ -1,5 +1,5 @@
 /* 마이페이지 본문 */
-.mypage { --mypage-navy:#14264d; --mypage-red:#f20b35; position:relative; isolation:isolate; min-height:calc(100vh - 270px); padding:48px 0 80px; color:var(--mypage-navy); }
+.mypage { --mypage-navy:#14264d; --mypage-red:#f20b35; position:relative; isolation:isolate; min-height:calc(100vh - 270px); padding:32px 0 80px; color:var(--mypage-navy); }
 .mypage::before { content:""; position:absolute; z-index:-1; top:0; left:50%; width:100vw; height:100%; transform:translateX(-50%); background:radial-gradient(ellipse at 3% 30%,#e9f2ff 0,transparent 40%),radial-gradient(ellipse at 99% 70%,#fff0f2 0,transparent 35%),#f7f9fc; pointer-events:none; }
 .mypage-heading { margin-bottom:30px; }
 .mypage-heading h1 { font-size:30px; line-height:1.35; font-weight:800; }
@@ -13,27 +13,32 @@
 .mypage-member strong { font-size:17px; }
 .mypage-member>span:last-child { font-size:13px; color:#8190a5; }
 .mypage-menu { display:flex; flex-direction:column; }
-.mypage-menu-item { display:flex; width:100%; min-height:46px; align-items:center; gap:12px; padding:0 14px; border-radius:8px; text-align:left; font-size:14px; font-weight:600; color:#344564; }
+.mypage-menu-item { display:flex; box-sizing:border-box; width:100%; height:40px; align-items:center; gap:12px; padding:0 14px; border-radius:8px; text-align:left; font-size:14px; font-weight:600; color:#344564; }
 .mypage-menu-item svg,.mypage-shortcut>svg { width:19px; height:19px; flex:none; }
 .mypage-menu-item:hover { background:#f6f8fb; }
 .mypage-menu-item.is-active { background:#fff0f3; color:var(--mypage-red); }
-.mypage-menu-item.has-divider { margin-top:12px; border-top:1px solid #e9edf3; border-radius:0; padding-top:12px; min-height:58px; }
+.mypage-menu-item.has-divider { position:relative; margin-top:24px; }
+.mypage-menu-item.has-divider::before { content:""; position:absolute; top:-12px; left:0; right:0; height:1px; background:#e9edf3; }
 .mypage-content { min-width:0; }
-.mypage-card { min-height:485px; padding:32px 36px 38px; }
+.mypage-card { position:relative; min-height:485px; padding:32px 36px 38px; }
 .mypage-card h2 { font-size:22px; font-weight:800; }
 .mypage-card-description { margin:7px 0 28px; color:#78869b; font-size:14px; }
 .mypage-form { display:flex; flex-direction:column; max-width:640px; }
 .mypage-form label { margin:0 0 9px; font-size:14px; font-weight:700; }
 .mypage-form label:not(:first-child) { margin-top:20px; }
 .mypage-form label b { color:var(--mypage-red); }
-.mypage-form input { width:100%; height:49px; padding:0 15px; border:1px solid #dce4ee; border-radius:8px; outline:0; background:#fff; color:var(--mypage-navy); font-size:14px; }
+.mypage-form input,.mypage-form select { box-sizing:border-box; width:100%; height:40px; padding:0 15px; border:1px solid #dce4ee; border-radius:8px; outline:0; background:#fff; color:var(--mypage-navy); font-size:14px; }
 .mypage-form input:focus { border-color:#8298bb; box-shadow:0 0 0 3px #eaf0f8; }
 .mypage-form input.mypage-readonly { background:#f3f5f8; color:#7d8aa1; }
 .mypage-form small { margin-top:7px; color:#8290a4; font-size:12px; }
 .mypage-form-actions { display:flex; gap:10px; margin-top:30px; }
-.mypage-primary,.mypage-secondary { display:inline-flex; min-height:43px; align-items:center; justify-content:center; padding:0 21px; border-radius:7px; font-size:14px; font-weight:700; text-decoration:none; }
+.mypage-primary,.mypage-secondary { display:inline-flex; box-sizing:border-box; height:40px; align-items:center; justify-content:center; padding:0 21px; border-radius:7px; font-size:14px; font-weight:700; text-decoration:none; }
 .mypage-primary { background:var(--mypage-red); color:white; }
 .mypage-primary:hover:not(:disabled) { background:#d6082e; }
+.mypage-business-list-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.mypage-business-list-heading .mypage-card-description { margin-bottom:28px; }
+.mypage-business-list-heading .mypage-primary { flex:none; }
+.mypage-business-create-heading p { margin-top:7px; color:#78869b; font-size:14px; }
 .mypage-secondary { border:1px solid #d7e0eb; background:#fff; color:var(--mypage-navy); }
 .mypage-secondary:hover:not(:disabled) { background:#f7f9fc; }
 .mypage-primary:disabled,.mypage-secondary:disabled { opacity:.55; cursor:not-allowed; }
@@ -46,6 +51,14 @@
 .mypage-provider span,.mypage-business-list span { color:#76849a; font-size:13px; }
 .mypage-hint { margin-top:20px; color:#78869b; font-size:13px; line-height:1.6; }
 .mypage-business-list { margin:0; padding:0; list-style:none; }
+.mypage-card .partner-business-panel { margin:0; padding:0; border:0; box-shadow:none; }
+.mypage-card .business-profile-embedded .business-profile-heading { display:none; }
+.mypage-card .business-profile-embedded { margin-top:24px; }
+.mypage-card .business-profile-embedded .business-profile-grid input:not([type="file"]),.mypage-card .business-profile-embedded .business-profile-grid select { box-sizing:border-box; height:40px; min-height:40px; padding-block:0; }
+.mypage-card .business-profile-embedded .postcode-search-row button,.mypage-card .business-profile-embedded .business-profile-actions a,.mypage-card .business-profile-embedded .business-profile-actions button { box-sizing:border-box; height:40px; min-height:40px; padding-block:0; font-size:14px; }
+.mypage-card .partner-business-actions button,.mypage-card .partner-paid-open { box-sizing:border-box; height:40px; min-height:40px; font-size:14px; }
+.mypage-card .business-profile-actions-top { position:absolute; top:32px; right:36px; margin:0; }
+@media (max-width:1050px) { .mypage-card .business-profile-actions-top { position:static; margin:0 0 18px; } }
 .mypage-text-action { margin-top:18px; color:var(--mypage-red); font-size:14px; font-weight:700; }
 .mypage-shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; margin-top:18px; }
 .mypage-shortcut { min-height:168px; padding:22px; }
@@ -53,5 +66,5 @@
 .mypage-shortcut h3 { margin-top:10px; font-size:15px; font-weight:800; }
 .mypage-shortcut p { min-height:36px; margin-top:5px; color:#7b899d; font-size:12px; line-height:1.5; }
 .mypage-shortcut button { margin-top:8px; padding:6px 10px; border:1px solid #dbe3ed; border-radius:6px; color:#405573; font-size:12px; }
-@media (max-width:800px) { .mypage { padding:28px 0 55px; } .mypage-layout { display:block; } .mypage-sidebar { margin-bottom:18px; padding:12px; } .mypage-member { padding:8px 5px 14px; } .mypage-menu { flex-direction:row; overflow-x:auto; gap:4px; scrollbar-width:thin; } .mypage-menu-item { width:auto; min-width:max-content; padding:0 13px; } .mypage-menu-item.has-divider { margin-top:0; padding-top:0; min-height:46px; border-top:0; border-radius:8px; } .mypage-card { padding:25px 22px; } }
+@media (max-width:800px) { .mypage { padding:28px 0 55px; } .mypage-layout { display:block; } .mypage-sidebar { margin-bottom:18px; padding:12px; } .mypage-member { padding:8px 5px 14px; } .mypage-menu { flex-direction:row; overflow-x:auto; gap:4px; scrollbar-width:thin; } .mypage-menu-item { width:auto; min-width:max-content; padding:0 13px; } .mypage-menu-item.has-divider { margin-top:0; } .mypage-menu-item.has-divider::before { display:none; } .mypage-card { padding:25px 22px; } }
 @media (max-width:600px) { .mypage-heading h1 { font-size:25px; } .mypage-heading p { font-size:13px; } .mypage-shortcuts { grid-template-columns:1fr; } .mypage-shortcut { min-height:0; } .mypage-shortcut p { min-height:0; } .mypage-provider,.mypage-business-list li { align-items:flex-start; flex-direction:column; } }

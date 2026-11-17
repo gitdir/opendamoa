@@ -1,0 +1,6 @@
+.postcode-search-row { display:flex; min-width:0; align-items:stretch; gap:8px; }
+.postcode-search-row input { min-width:0; flex:1; }
+.postcode-search-row button { flex:none; min-height:42px; padding:0 16px; border:0; border-radius:8px; background:#142b52; color:#fff; font-weight:650; white-space:nowrap; cursor:pointer; }
+.postcode-search-row button:disabled { opacity:.55; cursor:not-allowed; }
+.postcode-search-error { display:block; margin-top:5px; color:#dc2626; font-size:12px; font-weight:400; }
+@media (max-width:400px) { .postcode-search-row button { padding-inline:11px; } }

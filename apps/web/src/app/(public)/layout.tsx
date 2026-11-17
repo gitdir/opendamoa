@@ -4,7 +4,47 @@ import { Footer } from '../../components/Footer';
 import { Container } from '../../components/Container';
 import { PageViewTracker } from '../../components/PageViewTracker';
 import { SignSecondaryNav } from '../../components/SignSecondaryNav';
+import { fixedNavigation, categoryHref } from '../../config/publicNavigation';
+import { getPublicApi, PublicApiError, type ApiCategory } from '../../lib/businessApi';
+import type { NavigationItem } from '../../config/publicNavigation';
+import type { Metadata } from 'next';
+import { getSiteSettings, siteOrigin } from '../../lib/siteSettings';
+import { PublicSiteSnippets } from '../../components/PublicSiteSnippets';
+import { TossPosConsultationModal } from '../../components/TossPosConsultationModal';
+import { ScrollToTop } from '../../components/ScrollToTop';
+import { TossPosPromoBanner } from '../../components/TossPosPromoBanner';
+import { loadTossPosConsultationSource } from '../../lib/tossPosConsultationSource';
 
-export default function PublicLayout({ children }: { children: ReactNode }) {
-  return <><Suspense fallback={null}><PageViewTracker /></Suspense><Header /><SignSecondaryNav /><Container className="site-main">{children}</Container><Footer /></>;
+type Menu = NavigationItem;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getSiteSettings();
+  const base = siteOrigin(settings);
+  const image = settings.ogImageUrl ? new URL(settings.ogImageUrl, base).href : undefined;
+  return {
+    metadataBase: base,
+    title: { default: settings.defaultTitle, template: `%s${settings.titleSuffix}` },
+    description: settings.description,
+    keywords: settings.keywords?.split(',').map(value => value.trim()).filter(Boolean),
+    robots: { index: settings.allowIndexing, follow: settings.allowIndexing },
+    openGraph: { type: 'website', siteName: settings.ogSiteName || settings.siteName, title: settings.ogTitle || settings.defaultTitle, description: settings.ogDescription || settings.description, ...(image ? { images: [{ url: image, width: 1200, height: 630 }] } : {}) },
+    twitter: { card: 'summary_large_image', title: settings.ogTitle || settings.defaultTitle, description: settings.ogDescription || settings.description, ...(image ? { images: [image] } : {}) },
+    ...(settings.faviconUrl ? { icons: { icon: [{ url: settings.faviconUrl }] } } : {}),
+    other: Object.fromEntries(settings.extraMeta.map(item => [item.name, item.content])),
+  };
+}
+
+export default async function PublicLayout({ children }: { children: ReactNode }) {
+  const settings = await getSiteSettings();
+  const tossPosForm = await loadTossPosConsultationSource();
+  let navigation: NavigationItem[];
+  try { navigation = await getPublicApi<Menu[]>('/navigation'); }
+  catch (error) {
+    // 구버전 API의 404에서만 이전 조회 경로를 사용해 숨긴 메뉴가 장애 때 다시 나타나지 않게 한다.
+    if (error instanceof PublicApiError && error.status === 404) {
+      const categories = await getPublicApi<ApiCategory[]>('/categories').catch(() => []);
+      navigation = [...categories.filter(category => category.parentIdx === null).sort((a, b) => a.displayOrder - b.displayOrder || a.idx - b.idx).map(category => ({ label: category.name, href: categoryHref(category.code) })), ...fixedNavigation];
+    } else navigation = [...fixedNavigation];
+  }
+  return <><PublicSiteSnippets placement="head" snippets={settings.head} /><PublicSiteSnippets placement="body-start" snippets={settings.bodyStart} /><Suspense fallback={null}><PageViewTracker /></Suspense><TossPosPromoBanner /><Header navigation={navigation} /><SignSecondaryNav navigation={navigation} /><Container className="site-main">{children}</Container>{tossPosForm && <TossPosConsultationModal {...tossPosForm} />}<Footer settings={settings} /><ScrollToTop /><PublicSiteSnippets placement="body-end" snippets={settings.bodyEnd} /></>;
 }

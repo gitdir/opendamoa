@@ -1,36 +1,49 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { discardBusinessImage, saveBusinessImage, type BusinessImageFile } from './business-image-storage';
 import { ManagementRepository } from './management.repository';
 import { PortfolioRepository, type PortfolioInput } from './portfolio.repository';
+import { PortfolioStyleRepository } from '../portfolio-styles/portfolio-style.repository';
 
-export function parsePortfolio(body: Record<string, unknown>): PortfolioInput {
-  const title = typeof body.title === 'string' ? body.title.trim() : '';
-  const description = body.description == null || body.description === '' ? null : typeof body.description === 'string' ? body.description : undefined;
-  const visibilityStatus = body.visibilityStatus ?? 'hidden';
-  const displayOrder = Number(body.displayOrder ?? 0);
-  if (!title || title.length > 200 || description === undefined || (description !== null && description.length > 65000) || !['hidden', 'published'].includes(String(visibilityStatus)) || !Number.isSafeInteger(displayOrder) || displayOrder < 0 || !Array.isArray(body.images) || body.images.length > 30) throw new BadRequestException('시공 사례 입력값을 확인하세요.');
-  const images = body.images.map((raw, index) => {
-    if (!raw || typeof raw !== 'object') throw new BadRequestException('이미지 정보를 확인하세요.');
-    const image = raw as Record<string, unknown>;
-    const url = typeof image.url === 'string' ? image.url.trim() : '';
-    const altText = typeof image.altText === 'string' ? image.altText.trim() : '';
-    if (!/^(https:\/\/|\/(?!\/))/.test(url) || url.length > 500 || !altText || altText.length > 255) throw new BadRequestException('이미지 정보를 확인하세요.');
-    return { url, altText, displayOrder: index };
-  });
-  return { title, description, visibilityStatus: visibilityStatus as PortfolioInput['visibilityStatus'], displayOrder, images };
+export const PORTFOLIO_INDUSTRIES = ['음식점','카페','도소매','미용','의료','교육','숙박','사무실','제조','서비스업','기타'];
+function parseBody(raw: Record<string,unknown>) { if (typeof raw.payload !== 'string') return raw; try { const value:unknown = JSON.parse(raw.payload); if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string,unknown>; } catch {} throw new BadRequestException('포트폴리오 입력값을 확인해 주세요.'); }
+export function parsePortfolio(raw: Record<string,unknown>): PortfolioInput {
+  const body = parseBody(raw);
+  const str = (key:string,max:number) => { const value=body[key]; if (value == null) return ''; if (typeof value !== 'string' || value.trim().length>max) throw new BadRequestException('포트폴리오 입력값을 확인해 주세요.'); return value.trim(); };
+  const manualTitle=str('title',200), description=str('description',65000), customerName=str('customerName',150), customerIndustry=str('customerIndustry',100), postcode=str('postcode',5), customerAddress=str('customerAddress',255), customerAddressDetail=str('customerAddressDetail',255);
+  // 별도 제목이 없으면 대상 업체명을 기존 포트폴리오 제목 열에 저장해 모든 조회 경로에서 같은 제목을 사용한다.
+  const title=manualTitle || customerName;
+  const quoteAmount=body.quoteAmount == null || body.quoteAmount === '' ? null : Number(body.quoteAmount);
+  const styleTags=body.styleTags ?? [];
+  if (!title) throw new BadRequestException('포트폴리오 제목 또는 포트폴리오 대상 업체명 중 하나를 입력해 주세요.');
+  if ((quoteAmount !== null && (!Number.isSafeInteger(quoteAmount) || quoteAmount<0)) || !Array.isArray(styleTags) || styleTags.length>5 || new Set(styleTags).size!==styleTags.length || styleTags.some(tag=>typeof tag!=='string'||!tag.trim()||tag.length>100)) throw new BadRequestException('포트폴리오 입력값을 확인해 주세요.');
+  if (raw.payload !== undefined && (!customerIndustry || quoteAmount===null || !/^\d{5}$/.test(postcode) || !customerAddress)) throw new BadRequestException('필수 시공 정보를 확인해 주세요.');
+  if (!Array.isArray(body.images) || body.images.length>5) throw new BadRequestException('이미지는 최대 5장까지 등록할 수 있습니다.');
+  const rawImages=body.images as unknown[];
+  const images=rawImages.map((value,index)=>{ if (!value || typeof value!=='object') throw new BadRequestException('이미지 목록을 확인해 주세요.'); const item=value as Record<string,unknown>; const url=typeof item.url==='string'?item.url:''; const newIndex=item.newIndex===undefined?undefined:Number(item.newIndex); if (!!url === (newIndex!==undefined) || (url && (!/^(https:\/\/|\/(?!\/))/.test(url)||url.length>500)) || (newIndex!==undefined && (!Number.isSafeInteger(newIndex)||newIndex<0))) throw new BadRequestException('이미지 목록을 확인해 주세요.'); return {url,newIndex,altText:title,displayOrder:index,representative:item.representative===true || (raw.payload===undefined && index===0 && !rawImages.some(other=>!!other && typeof other==='object' && (other as Record<string,unknown>).representative===true))}; });
+  if (images.length && images.filter(image=>image.representative).length!==1) throw new BadRequestException('대표 이미지를 하나 선택해 주세요.');
+  return {title,description,visibilityStatus:body.visibilityStatus==='published'?'published':'hidden',displayOrder:0,customerName:customerName||null,customerIndustry:customerIndustry||null,quoteAmount,postcode:postcode||null,customerAddress:customerAddress||null,customerAddressDetail:customerAddressDetail||null,styleTags,images};
 }
-
 @Injectable()
 export class PortfolioService {
-  constructor(private readonly repository: PortfolioRepository, private readonly management: ManagementRepository) {}
-  async list(businessIdx: number) { if (!await this.management.businessExists(businessIdx)) throw new NotFoundException(); return this.repository.list(businessIdx); }
-  async create(businessIdx: number, body: Record<string, unknown>) { if (!await this.management.businessExists(businessIdx)) throw new NotFoundException(); return { idx: await this.repository.create(businessIdx, parsePortfolio(body)) }; }
-  async update(idx: number, body: Record<string, unknown>, userIdx?: number) { await this.requirePortfolio(idx, userIdx); await this.repository.update(idx, parsePortfolio(body), userIdx); return { status: 'updated' }; }
-  async visibility(idx: number, status: string, userIdx?: number) { await this.requirePortfolio(idx, userIdx); if (!['hidden', 'published'].includes(status)) throw new BadRequestException(); await this.repository.setVisibility(idx, status as 'hidden' | 'published', userIdx); return { status }; }
-  async remove(idx: number, userIdx?: number) { await this.requirePortfolio(idx, userIdx); await this.repository.remove(idx, userIdx); return { status: 'deleted' }; }
-  async listPartner(userIdx: number, businessIdx: number) { if (!await this.management.managesIdx(userIdx, businessIdx)) throw new NotFoundException(); return this.repository.list(businessIdx); }
-  async createPartner(userIdx: number, businessIdx: number, body: Record<string, unknown>) { if (!await this.management.managesIdx(userIdx, businessIdx)) throw new NotFoundException(); return { idx: await this.repository.create(businessIdx, parsePortfolio(body), userIdx) }; }
-  private async requirePortfolio(idx: number, userIdx?: number) {
-    const businessIdx = await this.repository.businessIdx(idx);
-    if (!businessIdx || (userIdx !== undefined && !await this.management.managesIdx(userIdx, businessIdx))) throw new NotFoundException('시공 사례를 찾을 수 없습니다.');
+  constructor(private readonly repository:PortfolioRepository,private readonly management:ManagementRepository,private readonly styles:PortfolioStyleRepository) {}
+  async optionsForBusiness(businessIdx:number|null){const group=businessIdx?await this.styles.groupForBusiness(businessIdx):null;return {styles:group?.options.filter(option=>option.isEnabled).map(option=>({value:option.value,label:option.label}))??[],industries:PORTFOLIO_INDUSTRIES,groupName:group?.name??null};}
+  async adminOptions(value:unknown){const idx=value===undefined?0:Number(value);if(!Number.isSafeInteger(idx)||idx<0||idx>0&&!await this.management.businessExists(idx))throw new BadRequestException('등록 업체를 확인해 주세요.');return this.optionsForBusiness(idx||null);}
+  private async validateStyles(businessIdx:number,tags:string[],previous:string[]=[]){const group=await this.styles.groupForBusiness(businessIdx);const allowed=new Set(group?.options.filter(option=>option.isEnabled).map(option=>option.value)??[]);if(tags.some(tag=>!allowed.has(tag)&&!previous.includes(tag)))throw new BadRequestException('선택한 스타일이 이 업체의 포트폴리오 스타일 그룹에 속하지 않습니다.');}
+  async listAdmin(pageInput:unknown,businessInput:unknown,qInput:unknown,visibilityInput:unknown,sortInput:unknown) {
+    const page=pageInput==null?1:Number(pageInput), businessIdx=businessInput==null?0:Number(businessInput);
+    const q=typeof qInput==='string'?qInput.trim():'',visibility=visibilityInput??'',sort=sortInput??'latest';
+    if(!Number.isSafeInteger(page)||page<1||page>100000||!Number.isSafeInteger(businessIdx)||businessIdx<0||typeof qInput!=='undefined'&&typeof qInput!=='string'||q.length>100||!['','published','hidden'].includes(String(visibility))||!['latest','oldest','title'].includes(String(sort)))throw new BadRequestException('목록 조건을 확인해 주세요.');
+    return this.repository.listAdmin(page,businessIdx,q,String(visibility),String(sort));
   }
+  private async labeledList(businessIdx:number){const rows=await this.repository.list(businessIdx),labels=await this.styles.labels();return rows.map(row=>({...row,styleLabels:Object.fromEntries(row.styleTags.map(value=>[value,labels.get(value)??value]))}));}
+  async list(businessIdx:number) { if (!await this.management.businessExists(businessIdx)) throw new NotFoundException(); return this.labeledList(businessIdx); }
+  async listPartner(userIdx:number,businessIdx:number) { if (!await this.management.managesIdx(userIdx,businessIdx)) throw new NotFoundException(); return this.labeledList(businessIdx); }
+  async create(businessIdx:number,body:Record<string,unknown>,files:BusinessImageFile[] = []) { if (!await this.management.businessExists(businessIdx)) throw new NotFoundException(); return this.saveNew(businessIdx,body,files); }
+  async createPartner(userIdx:number,businessIdx:number,body:Record<string,unknown>,files:BusinessImageFile[] = []) { if (!await this.management.managesIdx(userIdx,businessIdx)) throw new NotFoundException(); return this.saveNew(businessIdx,body,files,await this.management.activeAdmin(userIdx)?undefined:userIdx); }
+  private async saveNew(businessIdx:number,body:Record<string,unknown>,files:BusinessImageFile[],userIdx?:number) { const input=parsePortfolio(body);await this.validateStyles(businessIdx,input.styleTags); const saved=await this.resolveImages(input,files,[]); try { return {idx:await this.repository.create(businessIdx,input,userIdx)}; } catch(error) { await Promise.all(saved.map(discardBusinessImage)); throw error; } }
+  async update(idx:number,body:Record<string,unknown>,userIdx?:number,files:BusinessImageFile[] = []) { const businessIdx=await this.requirePortfolio(idx,userIdx); const parsed=parseBody(body); const requestedIdx=userIdx===undefined&&parsed.businessIdx!==undefined?Number(parsed.businessIdx):businessIdx; if(!Number.isSafeInteger(requestedIdx)||requestedIdx<1||requestedIdx!==businessIdx&&!await this.management.businessExists(requestedIdx))throw new BadRequestException('등록 업체를 확인해 주세요.'); const input=parsePortfolio(body);await this.validateStyles(requestedIdx,input.styleTags,requestedIdx===businessIdx?await this.repository.styleTags(idx):[]); const previous=await this.repository.images(idx); const saved=await this.resolveImages(input,files,previous.map(image=>image.url)); try { await this.repository.update(idx,input,userIdx!==undefined&&await this.management.activeAdmin(userIdx)?undefined:userIdx,requestedIdx); } catch(error) { await Promise.all(saved.map(discardBusinessImage)); throw error; } for (const image of previous) if (!input.images.some(next=>next.url===image.url)) { try { if(await this.repository.imageReferenceCount(image.url)===0) await discardBusinessImage(image.url); } catch { /* DB 저장 완료 후 파일 정리 실패는 저장 실패로 간주하지 않는다. */ } } return {status:'updated'}; }
+  private async resolveImages(input:PortfolioInput,files:BusinessImageFile[],retained:string[]) { const indices=input.images.filter(image=>image.newIndex!==undefined).map(image=>image.newIndex!); if (files.length>5 || indices.length!==files.length || new Set(indices).size!==files.length || indices.some(index=>index>=files.length) || input.images.some(image=>image.url&&!retained.includes(image.url))) throw new BadRequestException('이미지 목록을 확인해 주세요.'); const saved:string[]=[]; try { for (const file of files) saved.push((await saveBusinessImage(file))!); } catch(error) { await Promise.all(saved.map(discardBusinessImage)); throw error; } for (const image of input.images) if (image.newIndex!==undefined) image.url=saved[image.newIndex]; return saved; }
+  async visibility(idx:number,status:string,userIdx?:number) { await this.requirePortfolio(idx,userIdx); if (!['hidden','published'].includes(status)) throw new BadRequestException(); await this.repository.setVisibility(idx,status as 'hidden'|'published',userIdx!==undefined&&await this.management.activeAdmin(userIdx)?undefined:userIdx); return {status}; }
+  async remove(idx:number,userIdx?:number) { await this.requirePortfolio(idx,userIdx); await this.repository.remove(idx,userIdx!==undefined&&await this.management.activeAdmin(userIdx)?undefined:userIdx); return {status:'deleted'}; }
+  private async requirePortfolio(idx:number,userIdx?:number) { const businessIdx=await this.repository.businessIdx(idx); if (!businessIdx || (userIdx!==undefined&&!await this.management.managesIdx(userIdx,businessIdx))) throw new NotFoundException('포트폴리오를 찾을 수 없습니다.');return businessIdx; }
 }

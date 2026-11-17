@@ -13,7 +13,7 @@ export function BusinessDetailTracker({ code }: { code: string }) {
     void fetch(`${api}/businesses/${code}/events`, {
       method: 'POST', credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ eventType: 'detail_view', eventId: crypto.randomUUID() }),
+      body: JSON.stringify({ eventType: 'detail_view', source: 'business_detail', eventId: crypto.randomUUID() }),
     }).catch(() => undefined);
   }, [code]);
   return null;
