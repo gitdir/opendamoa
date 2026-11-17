@@ -4,9 +4,9 @@ dist/
 .idea/
 /docs/ui/*
 !/docs/ui/*.md
-**/.env
-**/.env.*
-!**/.env.example
+.env
+.env.*
+!.env.example
 migration/.env
 migration/tmp/
 migration/backups/
