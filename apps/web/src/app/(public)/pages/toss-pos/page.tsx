@@ -1,23 +1,12 @@
 import type { Metadata } from 'next';
-import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
 import { TossPosLanding } from '../../../../components/TossPosLanding';
+import { readCmsHtmlSource } from '../../../../lib/cmsHtmlSource';
 
 export const dynamic = 'force-dynamic';
 
 async function loadEditableLanding(): Promise<{ markup: string; css: string } | null> {
-  const candidates = [
-    ...(process.env.CMS_HTML_DIR ? [join(process.env.CMS_HTML_DIR, 'toss-pos.html')] : []),
-    resolve(process.cwd(), 'pages/toss-pos.html'),
-    resolve(process.cwd(), '../../pages/toss-pos.html'),
-  ];
-  for (const path of candidates) {
-    let source: string;
-    try { source = await readFile(path, 'utf8'); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-      throw error;
-    }
+  const source = await readCmsHtmlSource('toss-pos.html');
+  if (source) {
     const style = source.match(/<style\b[^>]*>([\s\S]*?)<\/style>/i);
     const opening = '<div class="odtoss-landing">';
     const start = source.indexOf(opening);

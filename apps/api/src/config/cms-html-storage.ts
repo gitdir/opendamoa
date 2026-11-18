@@ -7,12 +7,8 @@ import { CmsCssError, safeCmsInlineStyle, scopeCmsCss } from './cms-css';
 export class CmsHtmlError extends Error {}
 
 export function cmsHtmlDirectory(): string {
-  const configured = process.env.CMS_HTML_DIR;
-  if (configured) {
-    if (!isAbsolute(configured)) throw new CmsHtmlError('설정된 CMS HTML 저장 경로가 올바르지 않습니다.');
-    return configured;
-  }
-  if (process.env.NODE_ENV === 'production') throw new CmsHtmlError('CMS HTML 저장소가 설정되지 않았습니다.');
+  // 운영에서는 빌드 산출물에 포함된 읽기 전용 HTML을 사용한다.
+  if (process.env.NODE_ENV === 'production') return resolve(__dirname, '../cms-pages');
   return resolve(__dirname, '../../../../pages');
 }
 

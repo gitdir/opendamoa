@@ -13,7 +13,12 @@ migration/backups/
 apps/web/public/uploads/legacy/signshops/
 apps/api/private/
 apps/api/private/cms-html/
-/pages/
+/pages/**
+!/pages/**/
+!/pages/*.html
+!/pages/**/*.html
+/pages/*_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].html
+/pages/*_bk.html
 **/uploads/
 !apps/web/src/app/uploads/
 !apps/web/src/app/uploads/**

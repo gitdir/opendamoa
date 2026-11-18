@@ -1,7 +1,6 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../auth/admin.guard';
 import { NavigationService } from './navigation.service';
-import { cmsHtmlDirectory } from '../../config/cms-html-storage';
 
 @Controller('navigation')
 export class PublicNavigationController {
@@ -16,7 +15,7 @@ export class PublicNavigationController {
 export class AdminNavigationController {
   constructor(private readonly service: NavigationService) {}
   @Get('storage')
-  storage() { return { directory: cmsHtmlDirectory() }; }
+  storage() { return { directory: 'pages/' }; }
   @Get() list() { return this.service.list(); }
   @Post() create(@Body() body: Record<string, unknown>) { return this.service.saveMenu(body ?? {}); }
   @Put(':idx') update(@Param('idx', ParseIntPipe) idx: number, @Body() body: Record<string, unknown>) { return this.service.saveMenu(body ?? {}, idx); }
