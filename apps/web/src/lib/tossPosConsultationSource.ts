@@ -1,7 +1,7 @@
-import { readCmsHtmlSource } from './cmsHtmlSource';
+import { tossPosHtmlSource } from './tossPosHtmlSource';
 
 export async function loadTossPosConsultationSource(): Promise<{ formMarkup: string; landingCss: string } | null> {
-  const source = await readCmsHtmlSource('toss-pos.html');
+  const source = tossPosHtmlSource;
   if (source) {
     const css = source.match(/<style\b[^>]*>([\s\S]*?)<\/style>/i)?.[1];
     const formMarkup = source.match(/<div class="consult-card">[\s\S]*?<\/form>\s*<\/div>/i)?.[0];

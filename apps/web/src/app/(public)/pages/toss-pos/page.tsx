@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import { TossPosLanding } from '../../../../components/TossPosLanding';
-import { readCmsHtmlSource } from '../../../../lib/cmsHtmlSource';
+import { tossPosHtmlSource } from '../../../../lib/tossPosHtmlSource';
 
 export const dynamic = 'force-dynamic';
 
 async function loadEditableLanding(): Promise<{ markup: string; css: string } | null> {
-  const source = await readCmsHtmlSource('toss-pos.html');
+  const source = tossPosHtmlSource;
   if (source) {
     const style = source.match(/<style\b[^>]*>([\s\S]*?)<\/style>/i);
     const opening = '<div class="odtoss-landing">';
