@@ -9,7 +9,19 @@ const defaultRoot = resolve(__dirname, '../../../../uploads/business-images');
 export function businessImageRoot() {
   const configured = process.env.BUSINESS_IMAGE_STORAGE_ROOT;
   if (configured && !isAbsolute(configured)) throw new InternalServerErrorException('이미지 저장소 설정이 올바르지 않습니다.');
+  if (!configured && process.env.NODE_ENV === 'production') throw new InternalServerErrorException('운영 이미지 저장소를 설정해 주세요.');
   return configured ? resolve(configured) : defaultRoot;
+}
+
+export async function readLegacySignImage(kind: string, key: string) {
+  if (!['sign', 'sign_portfolio'].includes(kind) || !/^[a-f0-9]{64}\.(?:jpg|png)$/.test(key)) return null;
+  // 로컬의 기존 공개 파일은 그대로 두고, 운영에서는 영속 이미지 루트의 같은 논리 경로를 읽는다.
+  if (process.env.NODE_ENV === 'production') businessImageRoot();
+  const root = process.env.BUSINESS_IMAGE_STORAGE_ROOT
+    ? join(businessImageRoot(), 'legacy', 'signshops')
+    : resolve(__dirname, '../../../../apps/web/public/uploads/legacy/signshops');
+  const buffer = await readFile(join(root, kind, key)).catch(() => null);
+  return buffer ? { buffer, mime: key.endsWith('.png') ? 'image/png' : 'image/jpeg' } : null;
 }
 export function imageKey(url: string) {
   const match = /^\/business-images\/([a-f0-9]{64}\.(?:jpg|png|webp))$/.exec(url);

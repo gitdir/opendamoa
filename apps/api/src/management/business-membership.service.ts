@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { normalizeLoginId } from '../admin/auth/login-id';
 import { hashPassword, isValidNewPassword } from '../admin/auth/password';
 import { BusinessMembershipRepository, type ApplicationEdit } from './business-membership.repository';
@@ -9,7 +9,15 @@ import { EmailVerificationService } from '../account/email-verification.service'
 import { signupPolicyStatus } from '../account/signup-policy';
 
 type Certificate = { buffer: Buffer; originalname: string; mimetype: string; size: number };
-const privateDirectory = join(__dirname, '../../private/certificates');
+function certificateDirectory() {
+  const configured = process.env.BUSINESS_CERTIFICATE_STORAGE_ROOT;
+  if (configured) {
+    if (!isAbsolute(configured)) throw new ServiceUnavailableException('사업자등록증 저장소 경로를 확인해 주세요.');
+    return resolve(configured);
+  }
+  if (process.env.NODE_ENV === 'production') throw new ServiceUnavailableException('사업자등록증 저장소를 설정해 주세요.');
+  return join(__dirname, '../../private/certificates');
+}
 const types = [
   { mime: 'application/pdf', ext: 'pdf', matches: (b: Buffer) => b.subarray(0, 5).toString() === '%PDF-' },
   { mime: 'image/jpeg', ext: 'jpg', matches: (b: Buffer) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
@@ -46,12 +54,12 @@ export class BusinessMembershipService {
     if (!fileType) throw new BadRequestException('등록증 파일 형식이 올바르지 않습니다.');
     const proofHash = this.emailVerification.requireToken(proofToken);
     const certificateKey = `${randomBytes(24).toString('hex')}.${fileType.ext}`;
-    await mkdir(privateDirectory, { recursive: true });
-    await writeFile(join(privateDirectory, certificateKey), file.buffer, { flag: 'wx', mode: 0o600 });
+    await mkdir(certificateDirectory(), { recursive: true });
+    await writeFile(join(certificateDirectory(), certificateKey), file.buffer, { flag: 'wx', mode: 0o600 });
     try {
       return await this.repository.register({ loginId, email, displayName, passwordHash: await hashPassword(body.password), businessName, registrationNumber, certificateKey, contactName, contactPhone, address, postcode, addressDetail, notes, marketing: body.marketingAccepted === 'true' }, proofHash);
     } catch (error) {
-      await unlink(join(privateDirectory, certificateKey)).catch(() => undefined);
+      await unlink(join(certificateDirectory(), certificateKey)).catch(() => undefined);
       if (error instanceof Error && error.message === 'EMAIL_NOT_VERIFIED') throw new BadRequestException('이메일 인증을 완료해 주세요.');
       if (error && typeof error === 'object' && 'code' in error && error.code === 'ER_DUP_ENTRY') throw new ConflictException('이미 사용 중인 아이디 또는 이메일입니다.');
       throw error;
@@ -94,8 +102,8 @@ export class BusinessMembershipService {
       const fileType = types.find(type => type.mime === file.mimetype && type.matches(file.buffer));
       if (!fileType) throw new BadRequestException('등록증 파일 형식이 올바르지 않습니다.');
       certificateKey = `${randomBytes(24).toString('hex')}.${fileType.ext}`;
-      await mkdir(privateDirectory, { recursive: true });
-      await writeFile(join(privateDirectory, certificateKey), file.buffer, { flag: 'wx', mode: 0o600 });
+      await mkdir(certificateDirectory(), { recursive: true });
+      await writeFile(join(certificateDirectory(), certificateKey), file.buffer, { flag: 'wx', mode: 0o600 });
     }
     let result: Awaited<ReturnType<BusinessMembershipRepository['update']>>;
     try {
@@ -105,14 +113,14 @@ export class BusinessMembershipService {
       if (result === 'business_missing') throw new BadRequestException('연결할 업체를 확인해 주세요.');
       if (result === 'manager_limit') throw new ConflictException('이 업체에는 사업자회원 관리 계정을 최대 3개까지 연결할 수 있습니다.');
     } catch (error) {
-      if (certificateKey) await unlink(join(privateDirectory, certificateKey)).catch(() => undefined);
+      if (certificateKey) await unlink(join(certificateDirectory(), certificateKey)).catch(() => undefined);
       if (error && typeof error === 'object' && 'code' in error && error.code === 'ER_DUP_ENTRY') throw new ConflictException('이미 사용 중인 아이디 또는 이메일입니다.');
       throw error;
     }
     if (result.previousCertificateKey && (removeCertificate || certificateKey) && /^[a-f0-9]{48}\.(pdf|jpg|png)$/.test(result.previousCertificateKey)) {
       // DB 변경이 확정된 뒤 참조가 끊긴 비공개 파일만 정리한다.
       if (await this.repository.certificateReferenceCount(result.previousCertificateKey).catch(() => 1) === 0) {
-        await unlink(join(privateDirectory, result.previousCertificateKey)).catch(() => undefined);
+        await unlink(join(certificateDirectory(), result.previousCertificateKey)).catch(() => undefined);
       }
     }
     return this.detail(idx);
@@ -125,7 +133,7 @@ export class BusinessMembershipService {
     // DB가 보유한 난수 키만 사용하고 요청 경로를 파일 경로로 결합하지 않는다.
     if (!record.certificateKey || !/^[a-f0-9]{48}\.(pdf|jpg|png)$/.test(record.certificateKey)) throw new NotFoundException();
     const type = record.certificateKey.endsWith('.pdf') ? 'application/pdf' : record.certificateKey.endsWith('.png') ? 'image/png' : 'image/jpeg';
-    const bytes = await readFile(join(privateDirectory, record.certificateKey)).catch(() => { throw new NotFoundException(); });
+    const bytes = await readFile(join(certificateDirectory(), record.certificateKey)).catch(() => { throw new NotFoundException(); });
     return { bytes, type };
   }
 

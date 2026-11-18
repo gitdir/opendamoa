@@ -9,6 +9,7 @@ const fileKeyPattern = /^[a-f0-9]{48}\.(?:jpg|png|webp|ico)$/;
 function storageRoot() {
   const configured = process.env.SITE_ASSET_STORAGE_ROOT;
   if (configured && !isAbsolute(configured)) throw new InternalServerErrorException('사이트 이미지 저장소 경로가 올바르지 않습니다.');
+  if (!configured && process.env.NODE_ENV === 'production') throw new InternalServerErrorException('운영 사이트 이미지 저장소를 설정해 주세요.');
   return configured ? resolve(configured) : resolve(__dirname, '../../../../../uploads/site-assets');
 }
 

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ManagementRepository, type ApplicationInput } from './management.repository';
 import { parseBusinessProfile } from './business-profile';
-import { discardBusinessImage, imageKey, readBusinessImage, saveBusinessImage, type BusinessImageFile } from './business-image-storage';
+import { discardBusinessImage, imageKey, readBusinessImage, readLegacySignImage, saveBusinessImage, type BusinessImageFile } from './business-image-storage';
 import { AdminBusinessService } from '../admin/businesses/admin-business.service';
 import { RegionRepository } from '../regions/region.repository';
 
@@ -115,6 +115,14 @@ export class ManagementService {
     const url = `/business-images/${key}`;
     if (!await this.repository.publicImageVisible(url)) throw new NotFoundException();
     const file = await readBusinessImage(key);
+    if (!file) throw new NotFoundException();
+    return file;
+  }
+  async publicLegacySignImage(kind: string, key: string) {
+    if (!['sign', 'sign_portfolio'].includes(kind) || !/^[a-f0-9]{64}\.(?:jpg|png)$/.test(key)) throw new NotFoundException();
+    const url = `/uploads/legacy/signshops/${kind}/${key}`;
+    if (!await this.repository.publicImageVisible(url)) throw new NotFoundException();
+    const file = await readLegacySignImage(kind, key);
     if (!file) throw new NotFoundException();
     return file;
   }

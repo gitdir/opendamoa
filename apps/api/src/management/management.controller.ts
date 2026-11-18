@@ -23,6 +23,17 @@ export class BusinessImageController {
   }
 }
 
+@Controller('uploads/legacy/signshops')
+export class LegacySignImageController {
+  constructor(private readonly management: ManagementService) {}
+  @Get(':kind/:key') @Header('Cache-Control', 'no-store')
+  async read(@Param('kind') kind: string, @Param('key') key: string, @Res({ passthrough: true }) response: { setHeader: (name: string, value: string) => void }) {
+    const file = await this.management.publicLegacySignImage(kind, key);
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(file.buffer, { type: file.mime });
+  }
+}
+
 @UseGuards(AccountGuard)
 @Controller('business-applications')
 export class BusinessApplicationController {
