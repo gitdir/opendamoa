@@ -5,7 +5,7 @@ const { TossPosService } = require('../dist/toss-pos/toss-pos.service.js');
 const { encryptMobilePhone, decryptMobilePhone, formatKoreanMobilePhone, getMobilePhoneLast4 } = require('../dist/toss-pos/mobile-phone.js');
 process.env.TOSS_POS_PHONE_ENCRYPTION_KEY ||= randomBytes(32).toString('hex');
 
-const valid = () => ({ requestId:randomUUID(),storeOpenStatus:'planned',tossPosUsage:'inexperienced',businessName:'검증 매장',openingRegion:'서울 강남구',contactName:'검증 담당자',mobilePhone:'010-1234-5678',inquiryContent:'문의 내용\n둘째 줄',privacyConsent:true });
+const valid = () => ({ requestId:randomUUID(),storeOpenStatus:'planned',tossPosUsage:'inexperienced',businessName:'검증 매장',openingRegion:'서울 강남구',contactName:'검증 담당자',mobilePhone:'010-1234-5678',inquiryContent:'문의 내용\n둘째 줄',privacyConsent:true,partnerShareConsent:true });
 
 test('anonymous lead validates fields and stores normalized mobile without client status', async () => {
   let saved;
@@ -61,4 +61,36 @@ test('bulk update rejects duplicate IDs and invalid statuses before repository w
   assert.equal(writes,0);
   await service.bulk([row],'admin');
   assert.equal(writes,1);
+});
+
+test('landing policy gate, eligibility, validation and idempotent notification', async () => {
+  const previousMode = process.env.NODE_ENV;
+  const previousPolicy = process.env.LEGAL_DOCUMENTS_PUBLISHED;
+  const landing = () => ({ requestId:randomUUID(), stage:'창업 준비 중', history:'잘 모르겠음', businessNumber:'0123456789', industry:'카페·디저트', contact:'홍길동', phone:'01012345678', memo:'문의', privacyConsent:true, thirdPartyConsent:true });
+  let writes = 0;
+  let notices = 0;
+  let publishedContent = '게시된 개인정보처리방침';
+  const service = new TossPosService({ createLanding: async () => { writes++; if (writes > 1) throw { code:'ER_DUP_ENTRY' }; return '2026-11-19 00:00:00'; } }, {}, { notifyNewLead: async () => { notices++; } }, { legalDocument: async () => ({ content:publishedContent, format:'html' }) });
+  try {
+    process.env.NODE_ENV = 'production';
+    process.env.LEGAL_DOCUMENTS_PUBLISHED = 'false';
+    await assert.rejects(service.submitLanding(landing(), 'Mozilla/5.0', 'test-policy'), /개인정보처리방침/);
+    assert.equal(writes, 0);
+    process.env.LEGAL_DOCUMENTS_PUBLISHED = 'true';
+    publishedContent = '';
+    await assert.rejects(service.submitLanding(landing(), 'Mozilla/5.0', 'test-empty-policy'), /개인정보처리방침/);
+    assert.equal(writes, 0);
+    publishedContent = '게시된 개인정보처리방침';
+    const input = landing();
+    await assert.rejects(service.submitLanding({ ...input, phone:'01012345' }, 'Mozilla/5.0', 'test-phone'), /휴대전화번호/);
+    await assert.rejects(service.submitLanding({ ...input, businessNumber:'' }, 'Mozilla/5.0', 'test-business'), /사업자등록번호/);
+    await assert.rejects(service.submitLanding({ ...input, privacyConsent:false }, 'Mozilla/5.0', 'test-consent'), /동의/);
+    await assert.rejects(service.submitLanding({ ...input, history:'과거 또는 현재 가입 이력 있음' }, 'Mozilla/5.0', 'test-history'), /이용경험/);
+    assert.deepEqual(await service.submitLanding(input, 'Mozilla/5.0', 'test-success'), { message:'상담 신청이 접수되었습니다.' });
+    assert.deepEqual(await service.submitLanding(input, 'Mozilla/5.0', 'test-duplicate'), { message:'상담 신청이 접수되었습니다.' });
+    assert.equal(notices, 1);
+  } finally {
+    if (previousMode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previousMode;
+    if (previousPolicy === undefined) delete process.env.LEGAL_DOCUMENTS_PUBLISHED; else process.env.LEGAL_DOCUMENTS_PUBLISHED = previousPolicy;
+  }
 });

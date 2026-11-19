@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { tossPosLandingMarkup } from './toss-pos-landing-markup';
+import { submitTossPosLead, validateTossPosLead, type TossPosLeadField, type TossPosLeadValues } from '../lib/tossPosLeadValidation';
 import './toss-pos-landing.css';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
-export function TossPosLanding({ markup = tossPosLandingMarkup, onSuccess }: { markup?: string; onSuccess?: () => void }) {
+export function TossPosLanding({ markup, onSuccess }: { markup: string; onSuccess?: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
@@ -59,12 +59,53 @@ export function TossPosLanding({ markup = tossPosLandingMarkup, onSuccess }: { m
 
     let submitting = false;
     let requestId: string | null = null;
+    const originalButtonText = button.textContent;
     const value = (name: string) => form.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(`[name="${name}"]`)?.value.trim() ?? '';
     const notice = (message: string, state: 'success' | 'error') => {
       status.hidden = false;
       status.textContent = message;
       status.dataset.state = state;
       status.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+    const clearFieldError = (element: HTMLElement) => {
+      const error = form.querySelector<HTMLElement>(`#${element.id}-error`);
+      error?.remove();
+      element.removeAttribute('aria-invalid');
+      const describedBy = (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => id && id !== error?.id);
+      if (describedBy.length) element.setAttribute('aria-describedby', describedBy.join(' '));
+      else element.removeAttribute('aria-describedby');
+    };
+    const clearErrors = () => form.querySelectorAll<HTMLElement>('[aria-invalid="true"]').forEach(clearFieldError);
+    const onFieldChange = (event: Event) => {
+      if (event.target instanceof HTMLElement) clearFieldError(event.target);
+      if (!form.querySelector('[aria-invalid="true"]')) status.hidden = true;
+    };
+    const formValues = (): TossPosLeadValues => ({
+      stage: value('stage'), history: history.value, businessNumber: value('businessNumber').replace(/\D/g, ''),
+      industry: value('industry'), contact: value('contact'), phone: value('phone').replace(/\D/g, ''), memo: value('memo'),
+      privacyConsent: form.querySelector<HTMLInputElement>('[name="privacyConsent"]')?.checked === true,
+      thirdPartyConsent: form.querySelector<HTMLInputElement>('[name="thirdPartyConsent"]')?.checked === true,
+    });
+    const showErrors = (errors: ReturnType<typeof validateTossPosLead>) => {
+      clearErrors();
+      let first: HTMLElement | null = null;
+      for (const [name, message] of Object.entries(errors) as [TossPosLeadField, string][]) {
+        const input = form.querySelector<HTMLElement>(`[name="${name}"]`);
+        if (!input) continue;
+        first ??= input;
+        input.setAttribute('aria-invalid', 'true');
+        const id = `${input.id}-error`;
+        input.setAttribute('aria-describedby', `${input.getAttribute('aria-describedby') ?? ''} ${id}`.trim());
+        const error = document.createElement('small');
+        error.id = id;
+        error.className = 'odt-field-error';
+        error.textContent = message;
+        (input.closest('.field, .privacy-policy-item') ?? input.parentElement)?.append(error);
+      }
+      status.setAttribute('role', 'alert');
+      notice('입력 내용을 확인해 주세요. 표시된 항목을 수정한 뒤 다시 신청할 수 있습니다.', 'error');
+      first?.focus();
+      first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     };
     const eligibility = () => {
       const experienced = history.value === '과거 또는 현재 가입 이력 있음';
@@ -82,67 +123,41 @@ export function TossPosLanding({ markup = tossPosLandingMarkup, onSuccess }: { m
       event.preventDefault();
       if (submitting) return;
       status.hidden = true;
-      if (!form.checkValidity()) {
-        window.alert('필수 입력 항목과 동의 여부를 확인해 주세요.');
-        form.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(':invalid')?.focus();
-        return;
-      }
-      if (history.value === '과거 또는 현재 가입 이력 있음') {
-        window.alert('현재 이벤트는 토스포스 이용경험이 없는 매장만 신청이 가능합니다.');
-        return;
-      }
       const businessNumber = form.querySelector<HTMLInputElement>('[name="businessNumber"]');
-      if (businessNumber) {
-        cleanDigits(businessNumber, 10);
-        if (!/^[0-9]{10}$/.test(businessNumber.value)) {
-          window.alert('사업자등록번호는 숫자 10자리로 입력해 주세요.');
-          businessNumber.focus();
-          return;
-        }
-      }
-      const mobilePhone = value('phone').replace(/\D/g, '');
-      if (!/^[0-9]{10,11}$/.test(mobilePhone) || !/^01[016789]\d{7,8}$/.test(mobilePhone)) {
-        window.alert('올바른 휴대전화번호를 입력해 주세요.');
-        form.querySelector<HTMLInputElement>('[name="phone"]')?.focus();
-        return;
-      }
+      if (businessNumber) cleanDigits(businessNumber, 10);
+      const phoneInput = form.querySelector<HTMLInputElement>('[name="phone"]');
+      if (phoneInput) cleanDigits(phoneInput, 11);
+      const values = formValues();
+      const errors = validateTossPosLead(values);
+      if (Object.keys(errors).length) { showErrors(errors); return; }
+      clearErrors();
       submitting = true;
       button.disabled = true;
       button.textContent = '접수 중…';
+      form.setAttribute('aria-busy', 'true');
+      let failure: string | null = null;
+      let saved = false;
       try {
         requestId ??= crypto.randomUUID();
-        const response = await fetch(`${api}/toss-pos/consultations/landing`, {
-          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            requestId, stage:value('stage'), history:history.value, businessNumber:businessNumber?.value,
-            industry:value('industry'), contact:value('contact'), phone:mobilePhone, memo:value('memo'),
-            privacyConsent:form.querySelector<HTMLInputElement>('[name="privacyConsent"]')?.checked === true,
-            thirdPartyConsent:form.querySelector<HTMLInputElement>('[name="thirdPartyConsent"]')?.checked === true,
-          }),
-        });
-        if (!response.ok) {
-          const result = await response.json().catch(() => null);
-          throw new Error(typeof result?.message === 'string' && /^[^<>]{1,150}$/.test(result.message)
-            ? result.message : '상담 신청을 접수하지 못했습니다. 다시 시도해 주세요.');
-        }
-        form.reset();
-        requestId = null;
-        window.alert('상담 신청이 접수되었습니다.');
-        onSuccessRef.current?.();
+        await submitTossPosLead(fetch, `${api}/toss-pos/consultations/landing`, values, requestId);
+        saved = true;
       } catch (error) {
-        const message = error instanceof Error && /[가-힣]/.test(error.message) && /^[^<>]{1,150}$/.test(error.message)
-          ? error.message : '상담 신청을 접수하지 못했습니다. 다시 시도해 주세요.';
-        window.alert(message);
+        failure = error instanceof Error ? error.message : '상담 신청을 접수하지 못했습니다. 다시 시도해 주세요.';
       } finally {
         submitting = false;
-        button.textContent = '상담 신청하기  →';
+        button.textContent = originalButtonText;
         button.disabled = history.value === '과거 또는 현재 가입 이력 있음';
+        form.removeAttribute('aria-busy');
       }
+      if (failure) { status.setAttribute('role', 'alert'); notice(failure, 'error'); return; }
+      if (saved) { form.reset(); requestId = null; onSuccessRef.current?.(); window.alert('상담 신청이 접수되었습니다.'); }
     };
     history.addEventListener('change', eligibility);
+    form.addEventListener('input', onFieldChange);
+    form.addEventListener('change', onFieldChange);
     form.addEventListener('submit', submit);
     eligibility();
-    return () => { numericCleanup.forEach(cleanup => cleanup()); container?.removeEventListener('click', navigate); history.removeEventListener('change', eligibility); form.removeEventListener('submit', submit); };
+    return () => { numericCleanup.forEach(cleanup => cleanup()); container?.removeEventListener('click', navigate); history.removeEventListener('change', eligibility); form.removeEventListener('input', onFieldChange); form.removeEventListener('change', onFieldChange); form.removeEventListener('submit', submit); };
   }, []);
 
   return <div ref={root} className="odtoss-landing" dangerouslySetInnerHTML={{ __html: markup }} />;

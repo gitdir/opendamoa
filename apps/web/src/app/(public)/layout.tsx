@@ -29,7 +29,11 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: { index: settings.allowIndexing, follow: settings.allowIndexing },
     openGraph: { type: 'website', siteName: settings.ogSiteName || settings.siteName, title: settings.ogTitle || settings.defaultTitle, description: settings.ogDescription || settings.description, ...(image ? { images: [{ url: image, width: 1200, height: 630 }] } : {}) },
     twitter: { card: 'summary_large_image', title: settings.ogTitle || settings.defaultTitle, description: settings.ogDescription || settings.description, ...(image ? { images: [image] } : {}) },
-    ...(settings.faviconUrl ? { icons: { icon: [{ url: settings.faviconUrl }] } } : {}),
+    manifest: '/manifest.webmanifest',
+    icons: {
+      ...(settings.faviconUrl ? { icon: [{ url: settings.faviconUrl }] } : {}),
+      ...((settings.appleTouchIconUrl || settings.faviconUrl?.endsWith('.png')) ? { apple: [{ url: settings.appleTouchIconUrl || settings.faviconUrl! }] } : {}),
+    },
     other: Object.fromEntries(settings.extraMeta.map(item => [item.name, item.content])),
   };
 }

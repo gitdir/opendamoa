@@ -131,9 +131,9 @@ test('프로필 이메일 추가·변경은 인증 증명을 전달하고 비운
 });
 
 test('제공자 응답에서 검증된 ID만 사용하고 이메일은 추천값으로 취급한다', async () => {
-  const previous = { kakaoId: process.env.KAKAO_REST_API_KEY, kakaoSecret: process.env.KAKAO_CLIENT_SECRET, naverId: process.env.NAVER_CLIENT_ID, naverSecret: process.env.NAVER_CLIENT_SECRET };
+  const previous = { kakaoId: process.env.KAKAO_REST_API_KEY, kakaoSecret: process.env.KAKAO_CLIENT_SECRET, kakaoCallback: process.env.KAKAO_REDIRECT_URI, naverId: process.env.NAVER_CLIENT_ID, naverSecret: process.env.NAVER_CLIENT_SECRET };
   const originalFetch = global.fetch;
-  process.env.KAKAO_REST_API_KEY = 'test-id'; process.env.KAKAO_CLIENT_SECRET = 'test-secret'; process.env.NAVER_CLIENT_ID = 'test-id'; process.env.NAVER_CLIENT_SECRET = 'test-secret';
+  process.env.KAKAO_REST_API_KEY = 'test-id'; process.env.KAKAO_CLIENT_SECRET = 'test-secret'; process.env.KAKAO_REDIRECT_URI = 'http://localhost:3001/account/social/kakao/callback'; process.env.NAVER_CLIENT_ID = 'test-id'; process.env.NAVER_CLIENT_SECRET = 'test-secret';
   try {
     global.fetch = async url => ({ ok: true, json: async () => ({ access_token: 'mock-token' }), text: async () => url.includes('kakao') ? '{"id":9007199254740993,"kakao_account":{"email":"suggested@example.test","profile":{"nickname":"카카오"}}}' : '{"response":{"id":"naver-id","nickname":"네이버","email":"suggested@example.test"}}' });
     const oauth = new SocialOAuthService();
@@ -141,8 +141,68 @@ test('제공자 응답에서 검증된 ID만 사용하고 이메일은 추천값
     assert.equal((await oauth.verifyCode('naver', 'code', 'state')).providerUserId, 'naver-id');
   } finally {
     global.fetch = originalFetch;
-    for (const [name, value] of Object.entries({ KAKAO_REST_API_KEY: previous.kakaoId, KAKAO_CLIENT_SECRET: previous.kakaoSecret, NAVER_CLIENT_ID: previous.naverId, NAVER_CLIENT_SECRET: previous.naverSecret })) {
+    for (const [name, value] of Object.entries({ KAKAO_REST_API_KEY: previous.kakaoId, KAKAO_CLIENT_SECRET: previous.kakaoSecret, KAKAO_REDIRECT_URI: previous.kakaoCallback, NAVER_CLIENT_ID: previous.naverId, NAVER_CLIENT_SECRET: previous.naverSecret })) {
       if (value === undefined) delete process.env[name]; else process.env[name] = value;
     }
+  }
+});
+
+test('카카오 콜백은 설정한 API 출처의 정확한 경로일 때만 활성화된다', () => {
+  const names = ['KAKAO_REST_API_KEY', 'KAKAO_CLIENT_SECRET', 'KAKAO_REDIRECT_URI', 'SOCIAL_API_ORIGIN', 'WEB_ORIGIN'];
+  const previous = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  try {
+    process.env.KAKAO_REST_API_KEY = 'test-id';
+    process.env.KAKAO_CLIENT_SECRET = 'test-secret';
+    process.env.SOCIAL_API_ORIGIN = 'https://api.opendamoa.com';
+    process.env.WEB_ORIGIN = 'https://opendamoa.com';
+    process.env.KAKAO_REDIRECT_URI = 'https://api.opendamoa.com/account/social/kakao/callback';
+    const oauth = new SocialOAuthService();
+    assert.equal(oauth.configured('kakao'), true);
+    const url = new URL(oauth.authorizationUrl('kakao', 'test-state'));
+    assert.equal(url.origin, 'https://kauth.kakao.com');
+    assert.equal(url.searchParams.get('redirect_uri'), process.env.KAKAO_REDIRECT_URI);
+    assert.equal(url.searchParams.get('state'), 'test-state');
+    for (const invalid of ['https://evil.example/account/social/kakao/callback', 'https://api.opendamoa.com/account/social/kakao/callback/']) {
+      process.env.KAKAO_REDIRECT_URI = invalid;
+      assert.equal(oauth.configured('kakao'), false);
+    }
+    delete process.env.KAKAO_REDIRECT_URI;
+    assert.equal(oauth.configured('kakao'), false);
+  } finally {
+    for (const name of names) previous[name] === undefined ? delete process.env[name] : process.env[name] = previous[name];
+  }
+});
+
+test('카카오 인증코드는 서버에서만 교환하고 실패 응답은 세션을 만들지 않는다', async () => {
+  const names = ['KAKAO_REST_API_KEY', 'KAKAO_CLIENT_SECRET', 'KAKAO_REDIRECT_URI', 'SOCIAL_API_ORIGIN'];
+  const previous = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  const originalFetch = global.fetch;
+  try {
+    process.env.KAKAO_REST_API_KEY = 'test-id';
+    process.env.KAKAO_CLIENT_SECRET = 'test-secret';
+    process.env.SOCIAL_API_ORIGIN = 'http://localhost:3001';
+    process.env.KAKAO_REDIRECT_URI = 'http://localhost:3001/account/social/kakao/callback';
+    let calls = 0;
+    global.fetch = async (url, options) => {
+      calls++;
+      if (calls === 1) {
+        assert.equal(url, 'https://kauth.kakao.com/oauth/token');
+        assert.equal(options.method, 'POST');
+        assert.equal(options.body.get('client_secret'), 'test-secret');
+        assert.equal(options.body.get('redirect_uri'), process.env.KAKAO_REDIRECT_URI);
+        return { ok: true, json: async () => ({ access_token: 'mock-token' }) };
+      }
+      assert.equal(url, 'https://kapi.kakao.com/v2/user/me');
+      assert.equal(options.headers.Authorization, 'Bearer mock-token');
+      return { ok: true, text: async () => '{"id":12345}' };
+    };
+    const identity = await new SocialOAuthService().verifyCode('kakao', 'one-use-code', 'state');
+    assert.equal(identity.providerUserId, '12345');
+    assert.equal(identity.suggestedEmail, null);
+    global.fetch = async () => ({ ok: false });
+    await assert.rejects(new SocialOAuthService().verifyCode('kakao', 'reused-code', 'state'), { status: 401 });
+  } finally {
+    global.fetch = originalFetch;
+    for (const name of names) previous[name] === undefined ? delete process.env[name] : process.env[name] = previous[name];
   }
 });

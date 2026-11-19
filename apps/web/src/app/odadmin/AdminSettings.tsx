@@ -10,6 +10,7 @@ type Settings = {
   siteName: string; defaultTitle: string; titleSuffix: string; description: string; keywords: string | null;
   canonicalUrl: string | null; allowIndexing: number; ogSiteName: string | null; ogTitle: string | null;
   ogDescription: string | null; ogImageUrl: string | null; faviconUrl: string | null;
+  appleTouchIconUrl: string | null; androidIcon192Url: string | null; androidIcon512Url: string | null; maskableIconUrl: string | null;
   extraMeta: string | null; headCode: string | null; bodyStartCode: string | null; bodyEndCode: string | null;
   businessCompanyName: string | null; businessRepresentativeName: string | null; businessRegistrationNumber: string | null;
   mailOrderBusinessNumber: string | null;
@@ -45,8 +46,16 @@ export function AdminSettings() {
   const [error, setError] = useState('');
   const [ogFile, setOgFile] = useState<File | null>(null);
   const [faviconFile, setFaviconFile] = useState<File | null>(null);
+  const [appleIconFile, setAppleIconFile] = useState<File | null>(null);
+  const [android192File, setAndroid192File] = useState<File | null>(null);
+  const [android512File, setAndroid512File] = useState<File | null>(null);
+  const [maskableFile, setMaskableFile] = useState<File | null>(null);
   const [removeOgImage, setRemoveOgImage] = useState(false);
   const [removeFavicon, setRemoveFavicon] = useState(false);
+  const [removeAppleIcon, setRemoveAppleIcon] = useState(false);
+  const [removeAndroidIcon192, setRemoveAndroidIcon192] = useState(false);
+  const [removeAndroidIcon512, setRemoveAndroidIcon512] = useState(false);
+  const [removeMaskableIcon, setRemoveMaskableIcon] = useState(false);
   const [legalSaving, setLegalSaving] = useState<'privacy' | 'terms' | null>(null);
   const [legalFeedback, setLegalFeedback] = useState<Record<string, { text: string; error: boolean }>>({});
   const privacyEditorRef = useRef<SunEditorInstance>(null);
@@ -72,13 +81,22 @@ export function AdminSettings() {
       settings.allowIndexing = Boolean(form.allowIndexing);
       settings.removeOgImage = removeOgImage;
       settings.removeFavicon = removeFavicon;
+      settings.removeAppleIcon = removeAppleIcon;
+      settings.removeAndroidIcon192 = removeAndroidIcon192;
+      settings.removeAndroidIcon512 = removeAndroidIcon512;
+      settings.removeMaskableIcon = removeMaskableIcon;
       body.set('settings', JSON.stringify(settings));
       if (ogFile) body.set('ogImage', ogFile);
       if (faviconFile) body.set('favicon', faviconFile);
+      if (appleIconFile) body.set('appleIcon', appleIconFile);
+      if (android192File) body.set('androidIcon192', android192File);
+      if (android512File) body.set('androidIcon512', android512File);
+      if (maskableFile) body.set('maskableIcon', maskableFile);
       const response = await fetch(`${api}/admin/settings`, { method: 'PUT', credentials: 'include', body });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof result?.message === 'string' ? result.message : '설정을 저장하지 못했습니다.');
-      setForm(result as Settings); setOgFile(null); setFaviconFile(null); setRemoveOgImage(false); setRemoveFavicon(false);
+      setForm(result as Settings); setOgFile(null); setFaviconFile(null); setAppleIconFile(null); setAndroid192File(null); setAndroid512File(null); setMaskableFile(null);
+      setRemoveOgImage(false); setRemoveFavicon(false); setRemoveAppleIcon(false); setRemoveAndroidIcon192(false); setRemoveAndroidIcon512(false); setRemoveMaskableIcon(false);
       window.alert('설정을 저장했습니다. 공개 페이지를 새로 열면 변경 사항이 반영됩니다.');
     } catch (err) { setError(err instanceof Error ? err.message : '설정을 저장하지 못했습니다.'); }
     finally { setSaving(false); }
@@ -109,7 +127,13 @@ export function AdminSettings() {
   return <section className="admin-settings"><h2>환경 설정</h2>{loading ? <p>설정을 불러오는 중입니다.</p> : !form ? <p role="alert">{error}</p> : <form onSubmit={save}>
     <fieldset><legend>기본 SEO 설정</legend><div className="admin-settings-grid">{field('siteName','사이트명')}{field('defaultTitle','기본 페이지 제목')}{field('titleSuffix','페이지 제목 접미사')}{field('canonicalUrl','사이트 대표 URL')}</div>{field('description','기본 메타 설명',true,2)}{field('keywords','기본 키워드 (쉼표로 구분)')}<label className="admin-settings-check"><input type="checkbox" checked={Boolean(form.allowIndexing)} onChange={event => setForm({ ...form, allowIndexing: Number(event.target.checked) })} />검색엔진 색인 허용 (index/follow)</label></fieldset>
     <fieldset><legend>OG / SNS 공유 설정</legend><div className="admin-settings-grid">{field('ogSiteName','OG 사이트명')}{field('ogTitle','기본 OG 제목')}</div>{field('ogDescription','기본 OG 설명',true,2)}<AssetField label="기본 OG 공유 이미지" hint="권장 크기 1200×630 · JPG, PNG, WEBP · 최대 5MB" existing={form.ogImageUrl} selected={ogFile} onSelect={file => { setOgFile(file); if (file) setRemoveOgImage(false); }} removed={removeOgImage} onRemove={() => { setOgFile(null); setRemoveOgImage(true); }} accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" /><p className="admin-settings-hint">X/Twitter 공유 카드는 summary_large_image를 사용합니다.</p></fieldset>
-    <fieldset><legend>파비콘</legend><AssetField label="사이트 아이콘" hint="ICO 또는 PNG · 최대 1MB" existing={form.faviconUrl} selected={faviconFile} onSelect={file => { setFaviconFile(file); if (file) setRemoveFavicon(false); }} removed={removeFavicon} onRemove={() => { setFaviconFile(null); setRemoveFavicon(true); }} accept=".ico,.png,image/x-icon,image/png" /></fieldset>
+    <fieldset><legend>파비콘 · 홈 화면 아이콘</legend><div className="admin-settings-icon-grid">
+      <AssetField label="사이트 아이콘" hint="48×48 권장 또는 다중 크기 ICO · ICO, PNG · 최대 1MB" existing={form.faviconUrl} selected={faviconFile} onSelect={file => { setFaviconFile(file); if (file) setRemoveFavicon(false); }} removed={removeFavicon} onRemove={() => { setFaviconFile(null); setRemoveFavicon(true); }} accept=".ico,.png,image/x-icon,image/png" />
+      <AssetField label="Apple Touch Icon" hint="180×180 · PNG · 최대 2MB" existing={form.appleTouchIconUrl} selected={appleIconFile} onSelect={file => { setAppleIconFile(file); if (file) setRemoveAppleIcon(false); }} removed={removeAppleIcon} onRemove={() => { setAppleIconFile(null); setRemoveAppleIcon(true); }} accept=".png,image/png" />
+      <AssetField label="Android/PWA 아이콘" hint="192×192 · PNG · 최대 2MB" existing={form.androidIcon192Url} selected={android192File} onSelect={file => { setAndroid192File(file); if (file) setRemoveAndroidIcon192(false); }} removed={removeAndroidIcon192} onRemove={() => { setAndroid192File(null); setRemoveAndroidIcon192(true); }} accept=".png,image/png" />
+      <AssetField label="Android/PWA 고해상도" hint="512×512 · PNG · 최대 2MB" existing={form.androidIcon512Url} selected={android512File} onSelect={file => { setAndroid512File(file); if (file) setRemoveAndroidIcon512(false); }} removed={removeAndroidIcon512} onRemove={() => { setAndroid512File(null); setRemoveAndroidIcon512(true); }} accept=".png,image/png" />
+      <AssetField label="마스커블 아이콘 (선택)" hint="512×512 · PNG · 최대 2MB" existing={form.maskableIconUrl} selected={maskableFile} onSelect={file => { setMaskableFile(file); if (file) setRemoveMaskableIcon(false); }} removed={removeMaskableIcon} onRemove={() => { setMaskableFile(null); setRemoveMaskableIcon(true); }} accept=".png,image/png" />
+    </div></fieldset>
     <fieldset><legend>푸터 사업자 정보</legend><p className="admin-settings-hint">사이트 하단에 표시되는 사업자 정보를 관리합니다.</p><div className="admin-settings-grid">{field('businessCompanyName','상호')}{field('businessRepresentativeName','대표자')}{field('businessRegistrationNumber','사업자등록번호')}{field('mailOrderBusinessNumber','통신판매업 신고번호',false,3,100)}{field('businessAddress','주소')}{field('businessContact','연락처')}{field('businessEmail','이메일')}</div></fieldset>
     <fieldset><legend>BD 등록 알림</legend><p className="admin-settings-hint">토스 POS 상담 신청이 새로 접수되면 등록된 주소로 알림 메일을 보냅니다. 여러 이메일은 쉼표로 구분해 입력하세요.</p>{field('tossPosLeadNotificationEmails','알림 이메일')}</fieldset>
     <fieldset><legend>추가 메타태그</legend>{field('extraMeta','검증용 meta 태그 (name, content 속성만 허용)',true,5)}</fieldset>

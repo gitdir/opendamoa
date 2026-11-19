@@ -25,11 +25,11 @@ export class SocialController {
 
   @Get('signup-status') @Header('Cache-Control', 'no-store') signupStatus() { return signupPolicyStatus('social'); }
 
-  @Get('providers') providers() { return { kakao: this.social.configured('kakao'), naver: this.social.configured('naver') }; }
+  @Get('providers') @Header('Cache-Control', 'no-store') providers() { return { kakao: this.social.configured('kakao'), naver: this.social.configured('naver') }; }
 
   @Get('pending') @Header('Cache-Control', 'no-store') pending(@Req() request: SocialRequest) { return this.social.pending(cookieValue(request.headers.cookie, PENDING_SOCIAL_COOKIE)); }
 
-  @Get(':provider/start') start(@Param('provider') providerValue: string, @Res() response: SocialResponse) {
+  @Get(':provider/start') @Header('Cache-Control', 'no-store') start(@Param('provider') providerValue: string, @Res() response: SocialResponse) {
     const provider = providerName(providerValue);
     const state = randomBytes(32).toString('base64url');
     const url = this.social.authorizationUrl(provider, state);
@@ -38,7 +38,7 @@ export class SocialController {
     response.redirect(302, url);
   }
 
-  @Get(':provider/callback')
+  @Get(':provider/callback') @Header('Cache-Control', 'no-store')
   async callback(@Param('provider') providerValue: string, @Query('code') code: string | undefined, @Query('state') state: string | undefined, @Query('error') error: string | undefined, @Req() request: SocialRequest, @Res() response: SocialResponse) {
     const provider = providerName(providerValue);
     const stateCookie = `opendamoa_oauth_${provider}`;

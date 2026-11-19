@@ -48,6 +48,8 @@
 .admin-settings fieldset { display:grid; gap:12px; min-width:0; padding:18px; border:1px solid #e0e7f0; border-radius:9px; }
 .admin-settings legend { padding:0 6px; color:#14233d; font-size:16px; font-weight:700; }
 .admin-settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; }
+.admin-settings-icon-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px 16px; }
+.admin-settings-icon-grid .admin-settings-asset { min-width:0; }
 .admin-settings-field { display:grid; gap:6px; min-width:0; color:#14233d; font-size:14px; font-weight:600; }
 .admin-settings-field input { box-sizing:border-box; width:100%; height:40px; padding:0 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:14px; font-weight:400; }
 .admin-settings-field textarea { box-sizing:border-box; width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:13px; font-weight:400; line-height:1.5; resize:vertical; }
@@ -68,7 +70,8 @@
 .admin-settings-actions { display:flex; justify-content:center; }.admin-settings-actions button.admin-primary { min-width:120px; }.admin-settings-actions button.admin-primary,.admin-settings-legal-actions button.admin-primary { background:#e82940; color:#fff; }
 .admin-settings-legal { margin-top:20px; }.admin-settings-legal-document + .admin-settings-legal-document { padding-top:18px; border-top:1px solid #e0e7f0; }.admin-settings-legal-document .story-rich-editor,.admin-settings-legal-document .sun-editor { min-width:0; max-width:100%; }.admin-settings-legal-actions { display:grid; justify-items:center; gap:8px; margin-top:10px; }.admin-settings-legal-actions span { font-size:13px; color:#166534; }
 .admin-settings-legal-actions span.is-error { color:#b91c1c; }
-@media (max-width:700px) { .admin-settings { padding:16px; } .admin-settings fieldset { padding:12px; } .admin-settings-grid { grid-template-columns:1fr; } }
+@media (max-width:1100px) { .admin-settings-icon-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:700px) { .admin-settings { padding:16px; } .admin-settings fieldset { padding:12px; } .admin-settings-grid,.admin-settings-icon-grid { grid-template-columns:1fr; } }
 .admin-list { display:grid; gap:8px; }
 .admin-list li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; border:1px solid #dce6f2; border-radius:8px; }
 .admin-list span { min-width:0; overflow-wrap:anywhere; }

@@ -4,7 +4,7 @@ import { tossPosHtmlSource } from '../../../../lib/tossPosHtmlSource';
 
 export const dynamic = 'force-dynamic';
 
-async function loadEditableLanding(): Promise<{ markup: string; css: string } | null> {
+async function loadEditableLanding(): Promise<{ markup: string; css: string }> {
   const source = tossPosHtmlSource;
   if (source) {
     const style = source.match(/<style\b[^>]*>([\s\S]*?)<\/style>/i);
@@ -17,7 +17,7 @@ async function loadEditableLanding(): Promise<{ markup: string; css: string } | 
     const markup = source.slice(start + opening.length, end).replace(style[0], '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
     return { markup, css: style[1] };
   }
-  return null;
+  throw new Error('Toss POS landing HTML is unavailable.');
 }
 
 export const metadata: Metadata = {
@@ -28,5 +28,5 @@ export const metadata: Metadata = {
 
 export default async function TossPosPage() {
   const landing = await loadEditableLanding();
-  return <>{landing && <style dangerouslySetInnerHTML={{ __html: landing.css }} />}<TossPosLanding markup={landing?.markup} /></>;
+  return <><style dangerouslySetInnerHTML={{ __html: landing.css }} /><TossPosLanding markup={landing.markup} /></>;
 }

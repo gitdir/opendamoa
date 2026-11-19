@@ -41,8 +41,8 @@ export class AdminSiteSettingsController {
   @Put('legal/:kind') saveLegal(@Param('kind') kind: string, @Body('content') content: unknown, @Req() request: { admin: { userCode: string } }) {
     return this.service.saveLegalDocument(legalKind(kind), content, request.admin.userCode);
   }
-  @Put() @UseInterceptors(FileFieldsInterceptor([{ name: 'ogImage', maxCount: 1 }, { name: 'favicon', maxCount: 1 }], { limits: { fileSize: 5 * 1024 * 1024, files: 2 } }))
-  save(@Body('settings') settings: string, @UploadedFiles() files: { ogImage?: SiteAssetFile[]; favicon?: SiteAssetFile[] }, @Req() request: { admin: { userCode: string } }) {
+  @Put() @UseInterceptors(FileFieldsInterceptor([{ name: 'ogImage', maxCount: 1 }, { name: 'favicon', maxCount: 1 }, { name: 'appleIcon', maxCount: 1 }, { name: 'androidIcon192', maxCount: 1 }, { name: 'androidIcon512', maxCount: 1 }, { name: 'maskableIcon', maxCount: 1 }], { limits: { fileSize: 5 * 1024 * 1024, files: 6 } }))
+  save(@Body('settings') settings: string, @UploadedFiles() files: { ogImage?: SiteAssetFile[]; favicon?: SiteAssetFile[]; appleIcon?: SiteAssetFile[]; androidIcon192?: SiteAssetFile[]; androidIcon512?: SiteAssetFile[]; maskableIcon?: SiteAssetFile[] }, @Req() request: { admin: { userCode: string } }) {
     return this.service.save(settings, files ?? {}, request.admin.userCode);
   }
 }

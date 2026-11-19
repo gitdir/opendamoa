@@ -5,7 +5,9 @@ import { DatabaseService } from '../../database/database.service';
 export type SiteSettingsRow = {
   siteName: string; defaultTitle: string; titleSuffix: string; description: string; keywords: string | null;
   canonicalUrl: string | null; allowIndexing: number; ogSiteName: string | null; ogTitle: string | null;
-  ogDescription: string | null; ogImageUrl: string | null; faviconUrl: string | null; extraMeta: string | null;
+  ogDescription: string | null; ogImageUrl: string | null; faviconUrl: string | null;
+  appleTouchIconUrl: string | null; androidIcon192Url: string | null; androidIcon512Url: string | null; maskableIconUrl: string | null;
+  extraMeta: string | null;
   headCode: string | null; bodyStartCode: string | null; bodyEndCode: string | null; updatedAt: Date | null;
   businessCompanyName: string | null; businessRepresentativeName: string | null; businessRegistrationNumber: string | null;
   mailOrderBusinessNumber: string | null;
@@ -25,6 +27,8 @@ export class SiteSettingsRepository {
       title_suffix AS titleSuffix, description, keywords, canonical_url AS canonicalUrl,
       allow_indexing AS allowIndexing, og_site_name AS ogSiteName, og_title AS ogTitle,
       og_description AS ogDescription, og_image_url AS ogImageUrl, favicon_url AS faviconUrl,
+      apple_touch_icon_url AS appleTouchIconUrl, android_icon_192_url AS androidIcon192Url,
+      android_icon_512_url AS androidIcon512Url, maskable_icon_url AS maskableIconUrl,
       extra_meta AS extraMeta, head_code AS headCode, body_start_code AS bodyStartCode,
       body_end_code AS bodyEndCode, business_company_name AS businessCompanyName,
       business_representative_name AS businessRepresentativeName, business_registration_number AS businessRegistrationNumber,
@@ -60,7 +64,9 @@ export class SiteSettingsRepository {
       title_suffix=${value.titleSuffix}, description=${value.description}, keywords=${value.keywords},
       canonical_url=${value.canonicalUrl}, allow_indexing=${value.allowIndexing}, og_site_name=${value.ogSiteName},
       og_title=${value.ogTitle}, og_description=${value.ogDescription}, og_image_url=${value.ogImageUrl},
-      favicon_url=${value.faviconUrl}, extra_meta=${value.extraMeta}, head_code=${value.headCode},
+      favicon_url=${value.faviconUrl}, apple_touch_icon_url=${value.appleTouchIconUrl},
+      android_icon_192_url=${value.androidIcon192Url}, android_icon_512_url=${value.androidIcon512Url},
+      maskable_icon_url=${value.maskableIconUrl}, extra_meta=${value.extraMeta}, head_code=${value.headCode},
       body_start_code=${value.bodyStartCode}, body_end_code=${value.bodyEndCode},
       business_company_name=${value.businessCompanyName}, business_representative_name=${value.businessRepresentativeName},
       business_registration_number=${value.businessRegistrationNumber}, business_address=${value.businessAddress},

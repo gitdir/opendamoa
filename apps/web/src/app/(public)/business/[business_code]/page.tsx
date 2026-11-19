@@ -1,4 +1,5 @@
 ﻿import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import { BusinessDetailTracker } from '../../../../components/BusinessDetailTracker';
 import { BusinessDescription } from '../../../../components/BusinessDescription';
 import { BusinessDetailUtility } from '../../../../components/BusinessDetailUtility';
@@ -11,6 +12,17 @@ import { BusinessDetailCarousel } from '../../../../components/BusinessDetailCar
 import { PortfolioThumbnailGallery, type PortfolioThumbnail } from '../../../../components/PortfolioThumbnailGallery';
 import { businessListContext } from '../../../../lib/businessListContext';
 import { categoryKind, getPublicApi, phoneHref, PublicApiError, safeImageUrl, type ApiBusiness, type BusinessPage } from '../../../../lib/businessApi';
+export async function generateMetadata({ params }: { params: Promise<{ business_code: string }> }): Promise<Metadata> {
+  const { business_code: code } = await params;
+  if (!/^[A-Za-z0-9]{12}$/.test(code)) return { robots: { index: false } };
+  try {
+    await getPublicApi<ApiBusiness>(`/businesses/${code}`);
+    return { alternates: { canonical: `/business/${code}` } };
+  } catch {
+    return { robots: { index: false } };
+  }
+}
+
 
 export default async function BusinessDetailPage({ params, searchParams }: { params: Promise<{ business_code: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { business_code: code } = await params;

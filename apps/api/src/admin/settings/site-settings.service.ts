@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { SiteSettingsRepository, type SiteSettingsInput, type SiteSettingsRow } from './site-settings.repository';
 import { parseExtraMeta, parseSnippets } from './site-settings-validation';
 import { discardSiteAsset, saveSiteAsset, type SiteAssetFile } from './site-asset-storage';
@@ -8,7 +8,8 @@ export const defaultSiteSettings: SiteSettingsRow = {
   siteName: '오픈다모아', defaultTitle: '오픈다모아', titleSuffix: ' | 오픈다모아',
   description: '매장 오픈에 필요한 업체를 한곳에서', keywords: null, canonicalUrl: null,
   allowIndexing: 1, ogSiteName: null, ogTitle: null, ogDescription: null, ogImageUrl: null,
-  faviconUrl: null, extraMeta: null, headCode: null, bodyStartCode: null, bodyEndCode: null, updatedAt: null,
+  faviconUrl: null, appleTouchIconUrl: null, androidIcon192Url: null, androidIcon512Url: null, maskableIconUrl: null,
+  extraMeta: null, headCode: null, bodyStartCode: null, bodyEndCode: null, updatedAt: null,
   businessCompanyName: null, businessRepresentativeName: null, businessRegistrationNumber: null,
   mailOrderBusinessNumber: null,
   businessAddress: null, businessContact: null, businessEmail: null,
@@ -19,6 +20,7 @@ export const defaultSiteSettings: SiteSettingsRow = {
 
 const fields = new Set(['siteName','defaultTitle','titleSuffix','description','keywords','canonicalUrl','allowIndexing',
   'ogSiteName','ogTitle','ogDescription','extraMeta','headCode','bodyStartCode','bodyEndCode','removeOgImage','removeFavicon',
+  'removeAppleIcon','removeAndroidIcon192','removeAndroidIcon512','removeMaskableIcon',
   'businessCompanyName','businessRepresentativeName','businessRegistrationNumber','mailOrderBusinessNumber','businessAddress','businessContact','businessEmail',
   'tossPosLeadNotificationEmails']);
 function inputString(value: unknown, label: string, max: number, required = false): string | null {
@@ -52,7 +54,6 @@ function notificationEmails(value: unknown): string | null {
 
 @Injectable()
 export class SiteSettingsService {
-  private readonly logger = new Logger(SiteSettingsService.name);
   constructor(private readonly repository: SiteSettingsRepository) {}
 
   async adminGet() { return await this.repository.get() ?? defaultSiteSettings; }
@@ -79,6 +80,8 @@ export class SiteSettingsService {
       description: row.description, keywords: row.keywords, canonicalUrl: row.canonicalUrl,
       allowIndexing: Boolean(row.allowIndexing), ogSiteName: row.ogSiteName, ogTitle: row.ogTitle,
       ogDescription: row.ogDescription, ogImageUrl: row.ogImageUrl, faviconUrl: row.faviconUrl,
+      appleTouchIconUrl: row.appleTouchIconUrl, androidIcon192Url: row.androidIcon192Url,
+      androidIcon512Url: row.androidIcon512Url, maskableIconUrl: row.maskableIconUrl,
       businessCompanyName: row.businessCompanyName, businessRepresentativeName: row.businessRepresentativeName,
       businessRegistrationNumber: row.businessRegistrationNumber, mailOrderBusinessNumber: row.mailOrderBusinessNumber, businessAddress: row.businessAddress,
       businessContact: row.businessContact, businessEmail: row.businessEmail,
@@ -88,14 +91,14 @@ export class SiteSettingsService {
     };
   }
 
-  async save(rawJson: unknown, files: { ogImage?: SiteAssetFile[]; favicon?: SiteAssetFile[] }, actorCode: string) {
+  async save(rawJson: unknown, files: { ogImage?: SiteAssetFile[]; favicon?: SiteAssetFile[]; appleIcon?: SiteAssetFile[]; androidIcon192?: SiteAssetFile[]; androidIcon512?: SiteAssetFile[]; maskableIcon?: SiteAssetFile[] }, actorCode: string) {
     if (typeof rawJson !== 'string' || rawJson.length > 80000) throw new BadRequestException('설정 데이터 크기를 확인해 주세요.');
     let body: Record<string, unknown>;
     try { body = JSON.parse(rawJson) as Record<string, unknown>; }
     catch { throw new BadRequestException('설정 데이터 형식이 올바르지 않습니다.'); }
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !fields.has(key))) throw new BadRequestException('수정할 수 없는 설정 항목이 포함되어 있습니다.');
-    if (typeof body.allowIndexing !== 'boolean' || typeof body.removeOgImage !== 'boolean' || typeof body.removeFavicon !== 'boolean') throw new BadRequestException('설정 선택 값을 확인해 주세요.');
-    if ((files.ogImage?.length ?? 0) > 1 || (files.favicon?.length ?? 0) > 1) throw new BadRequestException('이미지는 각 한 장만 선택해 주세요.');
+    if (typeof body.allowIndexing !== 'boolean' || ['removeOgImage','removeFavicon','removeAppleIcon','removeAndroidIcon192','removeAndroidIcon512','removeMaskableIcon'].some(key => typeof body[key] !== 'boolean')) throw new BadRequestException('설정 선택 값을 확인해 주세요.');
+    if (['ogImage','favicon','appleIcon','androidIcon192','androidIcon512','maskableIcon'].some(key => (files[key as keyof typeof files]?.length ?? 0) > 1)) throw new BadRequestException('이미지는 각 한 장만 선택해 주세요.');
     const old = await this.repository.get();
     if (!old) throw new BadRequestException('사이트 설정 테이블을 먼저 생성해 주세요.');
     const value: SiteSettingsInput = {
@@ -110,6 +113,10 @@ export class SiteSettingsService {
       ogDescription: inputString(body.ogDescription, 'OG 설명', 500),
       ogImageUrl: body.removeOgImage ? null : old.ogImageUrl,
       faviconUrl: body.removeFavicon ? null : old.faviconUrl,
+      appleTouchIconUrl: body.removeAppleIcon ? null : old.appleTouchIconUrl,
+      androidIcon192Url: body.removeAndroidIcon192 ? null : old.androidIcon192Url,
+      androidIcon512Url: body.removeAndroidIcon512 ? null : old.androidIcon512Url,
+      maskableIconUrl: body.removeMaskableIcon ? null : old.maskableIconUrl,
       extraMeta: inputString(body.extraMeta, '추가 메타태그', 10000),
       headCode: inputString(body.headCode, 'HEAD 코드', 30000),
       bodyStartCode: inputString(body.bodyStartCode, 'BODY 시작 코드', 30000),
@@ -130,14 +137,16 @@ export class SiteSettingsService {
     try {
       if (files.ogImage?.[0]) { value.ogImageUrl = await saveSiteAsset(files.ogImage[0], 'og'); created.push(value.ogImageUrl); }
       if (files.favicon?.[0]) { value.faviconUrl = await saveSiteAsset(files.favicon[0], 'favicon'); created.push(value.faviconUrl); }
+      if (files.appleIcon?.[0]) { value.appleTouchIconUrl = await saveSiteAsset(files.appleIcon[0], 'apple'); created.push(value.appleTouchIconUrl); }
+      if (files.androidIcon192?.[0]) { value.androidIcon192Url = await saveSiteAsset(files.androidIcon192[0], 'android192'); created.push(value.androidIcon192Url); }
+      if (files.androidIcon512?.[0]) { value.androidIcon512Url = await saveSiteAsset(files.androidIcon512[0], 'android512'); created.push(value.androidIcon512Url); }
+      if (files.maskableIcon?.[0]) { value.maskableIconUrl = await saveSiteAsset(files.maskableIcon[0], 'maskable'); created.push(value.maskableIconUrl); }
       await this.repository.save(value, actorCode);
     } catch (error) {
       await Promise.all(created.map(url => discardSiteAsset(url)));
       throw error;
     }
-    for (const previous of [old.ogImageUrl, old.faviconUrl]) {
-      if (previous && previous !== value.ogImageUrl && previous !== value.faviconUrl) await discardSiteAsset(previous).catch(() => this.logger.warn('이전 사이트 이미지를 정리하지 못했습니다.'));
-    }
+    // 다른 화면·문서가 이전 URL을 참조할 수 있으므로 교체된 원본은 자동 삭제하지 않는다.
     return this.adminGet();
   }
 }

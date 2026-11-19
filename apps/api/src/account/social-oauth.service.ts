@@ -6,10 +6,12 @@ export type VerifiedSocialIdentity = { provider: SocialProvider; providerUserId:
 function providerConfig(provider: SocialProvider) {
   const webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:81';
   const apiOrigin = process.env.SOCIAL_API_ORIGIN ?? 'http://localhost:3001';
-  const callback = `${apiOrigin}/account/social/${provider}/callback`;
+  const expectedCallback = `${apiOrigin}/account/social/${provider}/callback`;
+  const callback = provider === 'kakao' ? process.env.KAKAO_REDIRECT_URI : expectedCallback;
   const clientId = provider === 'kakao' ? process.env.KAKAO_REST_API_KEY : process.env.NAVER_CLIENT_ID;
   const clientSecret = provider === 'kakao' ? process.env.KAKAO_CLIENT_SECRET : process.env.NAVER_CLIENT_SECRET;
-  if (!clientId || !clientSecret || !/^https?:\/\/[^/]+$/.test(apiOrigin) || !/^https?:\/\/[^/]+$/.test(webOrigin)) throw new ServiceUnavailableException('소셜 로그인을 준비 중입니다.');
+  // 콜백은 등록된 API 경로와 정확히 일치해야 외부 주소로 인증 코드가 전달되지 않는다.
+  if (!clientId || !clientSecret || callback !== expectedCallback || !/^https?:\/\/[^/]+$/.test(apiOrigin) || !/^https?:\/\/[^/]+$/.test(webOrigin)) throw new ServiceUnavailableException('소셜 로그인을 준비 중입니다.');
   if (process.env.NODE_ENV === 'production' && (!apiOrigin.startsWith('https://') || !webOrigin.startsWith('https://'))) throw new ServiceUnavailableException('소셜 로그인을 준비 중입니다.');
   return { clientId, clientSecret, callback };
 }

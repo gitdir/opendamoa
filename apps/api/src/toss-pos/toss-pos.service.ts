@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { TossPosRepository } from './toss-pos.repository';
 import { RegionRepository } from '../regions/region.repository';
 import { TossPosNotificationService } from './toss-pos-notification.service';
+import { SiteSettingsRepository } from '../admin/settings/site-settings.repository';
 import { decryptMobilePhone, encryptMobilePhone, formatKoreanMobilePhone, getMobilePhoneLast4, normalizeKoreanMobilePhone } from './mobile-phone';
 
 const statuses = ['received','invalid','transferred','completed'];
@@ -25,7 +26,15 @@ const dateBoundary = (value: unknown, next = false) => {
 
 @Injectable()
 export class TossPosService {
-  constructor(private readonly repository: TossPosRepository, private readonly regions: RegionRepository, private readonly notifications: TossPosNotificationService) {}
+  constructor(private readonly repository: TossPosRepository, private readonly regions: RegionRepository, private readonly notifications: TossPosNotificationService, private readonly settings: SiteSettingsRepository) {}
+
+  private async assertPrivacyPublished() {
+    if (process.env.NODE_ENV !== 'production') return;
+    // 운영 플래그와 실제 게시 문서를 모두 확인해야 개인정보 접수를 시작할 수 있다.
+    if (process.env.LEGAL_DOCUMENTS_PUBLISHED !== 'true' || !(await this.settings.legalDocument('privacy')).content?.trim()) {
+      throw new BadRequestException('개인정보처리방침 게시 후 상담 신청을 접수할 수 있습니다.');
+    }
+  }
 
   private limitTraffic(ip: string | undefined) {
     const key = ip || 'unknown';
@@ -36,7 +45,7 @@ export class TossPosService {
   }
 
   async submitLanding(body: Record<string, unknown>, userAgent: string | undefined, ip: string | undefined) {
-    if (process.env.NODE_ENV === 'production' && process.env.LEGAL_DOCUMENTS_PUBLISHED !== 'true') throw new BadRequestException('개인정보처리방침 게시 후 상담 신청을 접수할 수 있습니다.');
+    await this.assertPrivacyPublished();
     if (!body || typeof body !== 'object' || Object.keys(body).some(key => !['requestId','stage','history','businessNumber','industry','contact','phone','memo','privacyConsent','thirdPartyConsent'].includes(key))) throw new BadRequestException('신청 항목을 확인해 주세요.');
     if (!userAgent || botPattern.test(userAgent)) throw new BadRequestException('신청을 처리할 수 없습니다.');
     const requestId = field(body.requestId,'요청 코드',36);
@@ -65,8 +74,7 @@ export class TossPosService {
   }
 
   async submit(body: Record<string, unknown>, userAgent: string | undefined, ip: string | undefined) {
-    // 실제 개인정보처리방침이 게시되기 전 운영 환경에서는 연락처 수집을 시작하지 않는다.
-    if (process.env.NODE_ENV === 'production' && process.env.LEGAL_DOCUMENTS_PUBLISHED !== 'true') throw new BadRequestException('개인정보처리방침 게시 후 상담 신청을 접수할 수 있습니다.');
+    await this.assertPrivacyPublished();
     if (!body || typeof body !== 'object' || Object.keys(body).some(key => !['requestId','storeOpenStatus','tossPosUsage','businessName','openingRegion','contactName','mobilePhone','inquiryContent','privacyConsent','partnerShareConsent'].includes(key))) throw new BadRequestException('신청 항목을 확인해 주세요.');
     if (!userAgent || botPattern.test(userAgent)) throw new BadRequestException('신청을 처리할 수 없습니다.');
     const requestId = field(body.requestId, '요청 코드', 36);

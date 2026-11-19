@@ -1,4 +1,4 @@
-import { Controller, Get, Module, Query, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Header, Module, Query, BadRequestException, NotFoundException } from '@nestjs/common';
 import { SitemapRepository, type SitemapKind } from './sitemap.repository';
 
 @Controller('sitemap-data')
@@ -7,6 +7,15 @@ class SitemapController {
 
   @Get('summary')
   summary() { return this.repository.summary(); }
+
+  @Get('legacy-redirect')
+  @Header('Cache-Control', 'no-store')
+  async legacyRedirect(@Query('board') board: string, @Query('recordId') recordId?: string) {
+    if (typeof board !== 'string' || (recordId !== undefined && typeof recordId !== 'string')) throw new NotFoundException();
+    const path = await this.repository.legacyDestination(board, recordId);
+    if (!path) throw new NotFoundException();
+    return { path };
+  }
 
   @Get('entries')
   entries(@Query('kind') kind: string, @Query('offset') offsetText: string, @Query('limit') limitText: string) {
