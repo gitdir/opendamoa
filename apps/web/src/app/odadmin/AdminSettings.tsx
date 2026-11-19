@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AdminRegionOrder } from './AdminRegionOrder';
 import { RichTextEditor } from '../../components/RichTextEditor';
 import type { SunEditorInstance } from '@suneditor/suneditor-react';
@@ -18,6 +18,7 @@ type Settings = {
   tossPosLeadNotificationEmails: string | null;
   privacyPolicy: string | null; termsOfService: string | null;
   privacyPolicyFormat: 'text' | 'html'; termsOfServiceFormat: 'text' | 'html';
+  marketingConsent: string | null; marketingConsentFormat: 'text' | 'html'; marketingConsentPublished: number;
 };
 const textFields = ['siteName','defaultTitle','titleSuffix','description','keywords','canonicalUrl','ogSiteName','ogTitle','ogDescription','extraMeta','headCode','bodyStartCode','bodyEndCode','businessCompanyName','businessRepresentativeName','businessRegistrationNumber','mailOrderBusinessNumber','businessAddress','businessContact','businessEmail','tossPosLeadNotificationEmails'] as const;
 function editorValue(content: string | null, format: 'text' | 'html') {
@@ -38,7 +39,8 @@ function AssetField({ label, hint, existing, selected, onSelect, removed, onRemo
   return <div className="admin-settings-asset"><strong>{label}</strong><p>{hint}</p><div className="admin-settings-asset-row">{image ? <img src={image} alt={`${label} 미리보기`} /> : <span className="admin-settings-asset-empty">등록된 이미지 없음</span>}<div><label className="admin-settings-pick">파일 선택<input type="file" accept={accept} onChange={event => { onSelect(event.target.files?.[0] ?? null); event.target.value = ''; }} /></label>{image && <button type="button" className="admin-settings-remove" onClick={onRemove}>삭제</button>}{selected && <small>{selected.name} · 저장 시 적용</small>}</div></div></div>;
 }
 
-export function AdminSettings() {
+export function AdminSettings({ children }: { children?: ReactNode }) {
+  const [tab, setTab] = useState<'basic' | 'legal'>('basic');
   const [form, setForm] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -56,15 +58,16 @@ export function AdminSettings() {
   const [removeAndroidIcon192, setRemoveAndroidIcon192] = useState(false);
   const [removeAndroidIcon512, setRemoveAndroidIcon512] = useState(false);
   const [removeMaskableIcon, setRemoveMaskableIcon] = useState(false);
-  const [legalSaving, setLegalSaving] = useState<'privacy' | 'terms' | null>(null);
+  const [legalSaving, setLegalSaving] = useState<'privacy' | 'terms' | 'marketing' | null>(null);
   const [legalFeedback, setLegalFeedback] = useState<Record<string, { text: string; error: boolean }>>({});
   const privacyEditorRef = useRef<SunEditorInstance>(null);
   const termsEditorRef = useRef<SunEditorInstance>(null);
+  const marketingEditorRef = useRef<SunEditorInstance>(null);
 
   useEffect(() => {
     fetch(`${api}/admin/settings`, { credentials: 'include', cache: 'no-store' })
       .then(async response => { if (!response.ok) throw new Error('설정을 불러오지 못했습니다.'); return response.json() as Promise<Settings>; })
-      .then(settings => setForm({ ...settings, privacyPolicy: editorValue(settings.privacyPolicy, settings.privacyPolicyFormat), termsOfService: editorValue(settings.termsOfService, settings.termsOfServiceFormat) })).catch(err => setError(err.message)).finally(() => setLoading(false));
+      .then(settings => setForm({ ...settings, privacyPolicy: editorValue(settings.privacyPolicy, settings.privacyPolicyFormat), termsOfService: editorValue(settings.termsOfService, settings.termsOfServiceFormat), marketingConsent: editorValue(settings.marketingConsent, settings.marketingConsentFormat) })).catch(err => setError(err.message)).finally(() => setLoading(false));
   }, []);
 
   const setText = (key: typeof textFields[number], value: string) => setForm(current => current ? { ...current, [key]: value } : current);
@@ -95,24 +98,24 @@ export function AdminSettings() {
       const response = await fetch(`${api}/admin/settings`, { method: 'PUT', credentials: 'include', body });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof result?.message === 'string' ? result.message : '설정을 저장하지 못했습니다.');
-      setForm(result as Settings); setOgFile(null); setFaviconFile(null); setAppleIconFile(null); setAndroid192File(null); setAndroid512File(null); setMaskableFile(null);
+      setForm(current => current ? { ...(result as Settings), privacyPolicy: current.privacyPolicy, termsOfService: current.termsOfService, marketingConsent: current.marketingConsent, marketingConsentPublished: current.marketingConsentPublished } : result as Settings); setOgFile(null); setFaviconFile(null); setAppleIconFile(null); setAndroid192File(null); setAndroid512File(null); setMaskableFile(null);
       setRemoveOgImage(false); setRemoveFavicon(false); setRemoveAppleIcon(false); setRemoveAndroidIcon192(false); setRemoveAndroidIcon512(false); setRemoveMaskableIcon(false);
       window.alert('설정을 저장했습니다. 공개 페이지를 새로 열면 변경 사항이 반영됩니다.');
     } catch (err) { setError(err instanceof Error ? err.message : '설정을 저장하지 못했습니다.'); }
     finally { setSaving(false); }
   }
 
-  async function saveLegal(kind: 'privacy' | 'terms') {
+  async function saveLegal(kind: 'privacy' | 'terms' | 'marketing') {
     if (!form || legalSaving) return;
-    const key = kind === 'privacy' ? 'privacyPolicy' : 'termsOfService';
-    const editor = kind === 'privacy' ? privacyEditorRef : termsEditorRef;
+    const key = kind === 'privacy' ? 'privacyPolicy' : kind === 'terms' ? 'termsOfService' : 'marketingConsent';
+    const editor = kind === 'privacy' ? privacyEditorRef : kind === 'terms' ? termsEditorRef : marketingEditorRef;
     const content = editor.current?.$.html.get() ?? form[key] ?? '';
     setLegalSaving(kind); setLegalFeedback(current => ({ ...current, [kind]: { text: '', error: false } }));
     try {
-      const response = await fetch(`${api}/admin/settings/legal/${kind}`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) });
+      const response = await fetch(`${api}/admin/settings/legal/${kind}`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, ...(kind === 'marketing' ? { published: Boolean(form.marketingConsentPublished) } : {}) }) });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof result?.message === 'string' ? result.message : '약관을 저장하지 못했습니다.');
-      setForm(current => current ? { ...current, [key]: result.content } : current);
+      setForm(current => current ? { ...current, [key]: result.content, ...(kind === 'marketing' ? { marketingConsentPublished: Number(result.published) } : {}) } : current);
       setLegalFeedback(current => ({ ...current, [kind]: { text: '저장했습니다.', error: false } }));
       window.alert('약관을 저장했습니다.');
     } catch (cause) {
@@ -122,9 +125,9 @@ export function AdminSettings() {
     } finally { setLegalSaving(null); }
   }
 
-  const legalSection = (kind: 'privacy' | 'terms', label: string, key: 'privacyPolicy' | 'termsOfService') => <div className="admin-settings-legal-document" key={kind}><div className="admin-settings-field"><strong>{label}</strong><RichTextEditor editorRef={kind === 'privacy' ? privacyEditorRef : termsEditorRef} value={form?.[key] ?? ''} onChange={value => setForm(current => current ? { ...current, [key]: value } : current)} /></div><div className="admin-settings-legal-actions"><button type="button" className="admin-primary" disabled={legalSaving !== null} onClick={() => void saveLegal(kind)}>{legalSaving === kind ? '저장 중…' : `${label} 저장`}</button>{legalFeedback[kind]?.text && <span className={legalFeedback[kind].error ? 'is-error' : ''} role={legalFeedback[kind].error ? 'alert' : 'status'}>{legalFeedback[kind].text}</span>}</div></div>;
+  const legalSection = (kind: 'privacy' | 'terms' | 'marketing', label: string, key: 'privacyPolicy' | 'termsOfService' | 'marketingConsent') => <div className="admin-settings-legal-document" key={kind}><div className="admin-settings-field"><strong>{label}</strong><RichTextEditor editorRef={kind === 'privacy' ? privacyEditorRef : kind === 'terms' ? termsEditorRef : marketingEditorRef} value={form?.[key] ?? ''} onChange={value => setForm(current => current ? { ...current, [key]: value } : current)} /></div>{kind === 'marketing' && <label className="admin-settings-check"><input type="checkbox" checked={Boolean(form?.marketingConsentPublished)} onChange={event => setForm(current => current ? { ...current, marketingConsentPublished: Number(event.target.checked) } : current)} />게시하기</label>}<div className="admin-settings-legal-actions"><button type="button" className="admin-primary" disabled={legalSaving !== null} onClick={() => void saveLegal(kind)}>{legalSaving === kind ? '저장 중…' : `${label} 저장`}</button>{legalFeedback[kind]?.text && <span className={legalFeedback[kind].error ? 'is-error' : ''} role={legalFeedback[kind].error ? 'alert' : 'status'}>{legalFeedback[kind].text}</span>}</div></div>;
 
-  return <section className="admin-settings"><h2>환경 설정</h2>{loading ? <p>설정을 불러오는 중입니다.</p> : !form ? <p role="alert">{error}</p> : <form onSubmit={save}>
+  return <section className="admin-settings"><h2>환경 설정</h2><div className="admin-settings-tabs" role="tablist" aria-label="환경 설정"><button type="button" role="tab" aria-selected={tab === 'basic'} className={`admin-settings-tab${tab === 'basic' ? ' is-active' : ''}`} onClick={() => setTab('basic')}>기본정보</button><button type="button" role="tab" aria-selected={tab === 'legal'} className={`admin-settings-tab${tab === 'legal' ? ' is-active' : ''}`} onClick={() => setTab('legal')}>약관관리</button></div>{loading ? <p>설정을 불러오는 중입니다.</p> : !form ? <p role="alert">{error}</p> : tab === 'basic' && <form onSubmit={save}>
     <fieldset><legend>기본 SEO 설정</legend><div className="admin-settings-grid">{field('siteName','사이트명')}{field('defaultTitle','기본 페이지 제목')}{field('titleSuffix','페이지 제목 접미사')}{field('canonicalUrl','사이트 대표 URL')}</div>{field('description','기본 메타 설명',true,2)}{field('keywords','기본 키워드 (쉼표로 구분)')}<label className="admin-settings-check"><input type="checkbox" checked={Boolean(form.allowIndexing)} onChange={event => setForm({ ...form, allowIndexing: Number(event.target.checked) })} />검색엔진 색인 허용 (index/follow)</label></fieldset>
     <fieldset><legend>OG / SNS 공유 설정</legend><div className="admin-settings-grid">{field('ogSiteName','OG 사이트명')}{field('ogTitle','기본 OG 제목')}</div>{field('ogDescription','기본 OG 설명',true,2)}<AssetField label="기본 OG 공유 이미지" hint="권장 크기 1200×630 · JPG, PNG, WEBP · 최대 5MB" existing={form.ogImageUrl} selected={ogFile} onSelect={file => { setOgFile(file); if (file) setRemoveOgImage(false); }} removed={removeOgImage} onRemove={() => { setOgFile(null); setRemoveOgImage(true); }} accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" /><p className="admin-settings-hint">X/Twitter 공유 카드는 summary_large_image를 사용합니다.</p></fieldset>
     <fieldset><legend>파비콘 · 홈 화면 아이콘</legend><div className="admin-settings-icon-grid">
@@ -140,5 +143,5 @@ export function AdminSettings() {
     <fieldset><legend>공통 스크립트</legend><p className="admin-settings-warning">이 코드는 공개 웹사이트에서 실행됩니다. 신뢰할 수 있는 분석·검증 코드만 등록하세요.</p>{field('headCode','HEAD 내부 코드',true,6)}{field('bodyStartCode','BODY 시작 부분 코드',true,6)}{field('bodyEndCode','BODY 종료 직전 코드',true,6)}</fieldset>
     {error && <p role="alert" className="admin-settings-error">{error}</p>}{message && <p role="status" className="admin-settings-success">{message}</p>}
     <div className="admin-settings-actions"><button type="submit" className="admin-primary" disabled={saving}>{saving ? '저장 중…' : '저장'}</button></div>
-  </form>}{!loading && form && <fieldset className="admin-settings-legal"><legend>약관 관리</legend><p className="admin-settings-hint">게시할 문서를 직접 입력하세요. 각 문서는 별도로 저장됩니다.</p>{legalSection('privacy', '개인정보처리방침', 'privacyPolicy')}{legalSection('terms', '이용약관', 'termsOfService')}</fieldset>}{!loading && form && <AdminRegionOrder />}</section>;
+  </form>}{!loading && form && tab === 'legal' && <fieldset className="admin-settings-legal"><legend>약관 관리</legend><p className="admin-settings-hint">각 문서는 별도로 저장됩니다.</p>{legalSection('terms', '이용약관', 'termsOfService')}{legalSection('privacy', '개인정보 수집 및 이용 동의', 'privacyPolicy')}{legalSection('marketing', '마케팅 정보 수신 동의', 'marketingConsent')}</fieldset>}{!loading && form && tab === 'basic' && <><AdminRegionOrder />{children}</>}</section>;
 }

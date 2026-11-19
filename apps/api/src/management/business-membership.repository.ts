@@ -3,8 +3,10 @@ import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service';
 import { createWithPublicCode } from '../public-code/public-code';
 import { EmailVerificationRepository } from '../account/email-verification.repository';
+import { recordInitialMarketingConsent } from '../account/marketing-consent';
+import { recordRequiredLegalConsents, requiredLegalDocumentVersions, type ConsentVersions } from '../account/legal-consent';
 
-export type BusinessSignup = { loginId: string; email: string; displayName: string; passwordHash: string; businessName: string; registrationNumber: string; certificateKey: string; contactName: string; contactPhone: string; address: string | null; postcode: string | null; addressDetail: string | null; notes: string | null; marketing: boolean };
+export type BusinessSignup = { loginId: string; email: string; displayName: string; passwordHash: string; businessName: string; registrationNumber: string; certificateKey: string; contactName: string; contactPhone: string; address: string | null; postcode: string | null; addressDetail: string | null; notes: string | null; marketing: boolean; versions: ConsentVersions };
 export type ApplicationEdit = { displayName: string; loginId: string; email: string; businessName: string; registrationNumber: string; contactName: string; contactPhone: string; address: string | null; postcode: string | null; addressDetail: string | null; notes: string | null };
 type ApplicationRow = ApplicationEdit & { idx: number; userIdx: number; userCode: string; certificateKey: string | null; statusCode: string; rejectionReason: string | null; businessIdx: number | null; createdAt: Date };
 
@@ -12,11 +14,15 @@ type ApplicationRow = ApplicationEdit & { idx: number; userIdx: number; userCode
 export class BusinessMembershipRepository {
   constructor(private readonly database: DatabaseService, private readonly emailVerification: EmailVerificationRepository) {}
 
+  async hasPublishedRequiredDocuments() { return Boolean(await requiredLegalDocumentVersions(this.database.db)); }
+
   async register(input: BusinessSignup, proofHash: string) {
     return createWithPublicCode('uq_users_user_code', async userCode => this.database.db.transaction().execute(async trx => {
       // 계정과 신청을 함께 생성해 등록증만 있거나 신청 없는 사업자 계정이 남지 않게 한다.
       if (!await this.emailVerification.consume(trx, proofHash, input.email, 'business')) throw new Error('EMAIL_NOT_VERIFIED');
-      const user = await sql`INSERT INTO users (user_code,login_id,email,password_hash,display_name,role_code,member_type,status_code,terms_accepted_at,privacy_accepted_at,marketing_accepted_at) VALUES (${userCode},${input.loginId},${input.email},${input.passwordHash},${input.displayName},'user','business','active',NOW(6),NOW(6),${input.marketing ? sql`NOW(6)` : sql`NULL`})`.execute(trx);
+      const user = await sql`INSERT INTO users (user_code,login_id,email,password_hash,display_name,role_code,member_type,status_code,terms_accepted_at,privacy_accepted_at) VALUES (${userCode},${input.loginId},${input.email},${input.passwordHash},${input.displayName},'user','business','active',NOW(6),NOW(6))`.execute(trx);
+      await recordRequiredLegalConsents(trx, Number(user.insertId), input.versions);
+      await recordInitialMarketingConsent(trx, Number(user.insertId), input.marketing, input.versions.marketing);
       await sql`INSERT INTO partner_applications (user_idx,business_name,business_registration_number,certificate_storage_key,contact_name,contact_phone,address,postcode,address_detail,notes) VALUES (${Number(user.insertId)},${input.businessName},${input.registrationNumber},${input.certificateKey},${input.contactName},${input.contactPhone},${input.address},${input.postcode},${input.addressDetail},${input.notes})`.execute(trx);
       return { userCode, statusCode: 'pending' };
     }));

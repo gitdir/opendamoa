@@ -3,9 +3,11 @@ import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service';
 import { createWithPublicCode } from '../public-code/public-code';
 import { EmailVerificationRepository } from './email-verification.repository';
+import { changeMarketingConsent, recordInitialMarketingConsent } from './marketing-consent';
+import { recordRequiredLegalConsents, requiredLegalDocumentVersions, type ConsentVersions } from './legal-consent';
 
 export type AccountRow = { idx: number; userCode: string; loginId: string | null; displayName: string; passwordHash: string | null; roleCode: string; memberType: 'general' | 'business' | null; statusCode: string };
-export type MemberProfileRow = { loginId: string | null; displayName: string; email: string | null; memberType: 'general' | 'business'; hasPassword: number };
+export type MemberProfileRow = { loginId: string | null; displayName: string; email: string | null; memberType: 'general' | 'business'; hasPassword: number; marketingAcceptedAt: Date | null; marketingWithdrawnAt: Date | null; marketingDocumentVersion: string | null };
 
 @Injectable()
 export class AccountRepository {
@@ -26,11 +28,15 @@ export class AccountRepository {
     return result.rows.length > 0;
   }
 
-  async createUser(loginId: string, email: string, displayName: string, passwordHash: string, marketing: boolean, proofHash: string) {
+  async hasPublishedRequiredDocuments() { return Boolean(await requiredLegalDocumentVersions(this.database.db)); }
+
+  async createUser(loginId: string, email: string, displayName: string, passwordHash: string, marketing: boolean, proofHash: string, versions: ConsentVersions) {
     return createWithPublicCode('uq_users_user_code', async code => this.database.db.transaction().execute(async trx => {
       // 인증 증명과 계정 생성을 같은 트랜잭션으로 묶어 재사용과 부분 가입을 막는다.
       if (!await this.emailVerification.consume(trx, proofHash, email, 'general')) throw new Error('EMAIL_NOT_VERIFIED');
-      await sql`INSERT INTO users (user_code, login_id, email, password_hash, display_name, role_code, member_type, status_code, terms_accepted_at, privacy_accepted_at, marketing_accepted_at) VALUES (${code}, ${loginId}, ${email}, ${passwordHash}, ${displayName}, 'user', 'general', 'active', NOW(6), NOW(6), ${marketing ? sql`NOW(6)` : sql`NULL`})`.execute(trx);
+      const created = await sql`INSERT INTO users (user_code, login_id, email, password_hash, display_name, role_code, member_type, status_code, terms_accepted_at, privacy_accepted_at) VALUES (${code}, ${loginId}, ${email}, ${passwordHash}, ${displayName}, 'user', 'general', 'active', NOW(6), NOW(6))`.execute(trx);
+      await recordRequiredLegalConsents(trx, Number(created.insertId), versions);
+      await recordInitialMarketingConsent(trx, Number(created.insertId), marketing, versions.marketing);
       return code;
     }));
   }
@@ -50,7 +56,7 @@ export class AccountRepository {
   async deleteSession(tokenHash: string): Promise<void> { await sql`DELETE FROM account_sessions WHERE token_hash = ${tokenHash}`.execute(this.database.db); }
 
   async memberProfile(userIdx: number): Promise<MemberProfileRow | null> {
-    const result = await sql<MemberProfileRow>`SELECT login_id AS loginId, display_name AS displayName, email, member_type AS memberType, (password_hash IS NOT NULL) AS hasPassword FROM users WHERE idx = ${userIdx} AND role_code IN ('user', 'partner') AND status_code = 'active' LIMIT 1`.execute(this.database.db);
+    const result = await sql<MemberProfileRow>`SELECT login_id AS loginId, display_name AS displayName, email, member_type AS memberType, (password_hash IS NOT NULL) AS hasPassword, marketing_accepted_at AS marketingAcceptedAt, marketing_withdrawn_at AS marketingWithdrawnAt, marketing_document_version AS marketingDocumentVersion FROM users WHERE idx = ${userIdx} AND role_code IN ('user', 'partner') AND status_code = 'active' LIMIT 1`.execute(this.database.db);
     return result.rows[0] ?? null;
   }
 
@@ -63,6 +69,8 @@ export class AccountRepository {
       await sql`UPDATE users SET display_name = ${displayName}, email = ${email} WHERE idx = ${userIdx}`.execute(trx);
     });
   }
+
+  changeMarketingConsent(userIdx: number, accepted: boolean) { return changeMarketingConsent(this.database.db, userIdx, accepted); }
 
   async memberPasswordHash(userIdx: number): Promise<string | null> {
     const result = await sql<{ passwordHash: string | null }>`SELECT password_hash AS passwordHash FROM users WHERE idx = ${userIdx} AND role_code IN ('user', 'partner') AND status_code = 'active' LIMIT 1`.execute(this.database.db);

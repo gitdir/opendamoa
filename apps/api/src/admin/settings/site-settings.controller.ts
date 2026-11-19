@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, NotFoundException, Param, Put, Body, Req, Res, StreamableFile, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Header, NotFoundException, Param, Put, Body, Req, Res, StreamableFile, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { AdminGuard } from '../auth/admin.guard';
 import { SiteSettingsService } from './site-settings.service';
@@ -10,15 +10,15 @@ export class PublicSiteSettingsController {
   @Get() get() { return this.service.publicGet(); }
 }
 
-function legalKind(value: string): 'privacy' | 'terms' {
-  if (value !== 'privacy' && value !== 'terms') throw new BadRequestException('약관 종류를 확인해 주세요.');
+function legalKind(value: string): 'privacy' | 'terms' | 'marketing' {
+  if (value !== 'privacy' && value !== 'terms' && value !== 'marketing') throw new BadRequestException('약관 종류를 확인해 주세요.');
   return value;
 }
 
 @Controller('legal-documents')
 export class PublicLegalDocumentController {
   constructor(private readonly service: SiteSettingsService) {}
-  @Get(':kind') get(@Param('kind') kind: string) { return this.service.publicLegalDocument(legalKind(kind)); }
+  @Get(':kind') @Header('Cache-Control', 'no-store') get(@Param('kind') kind: string) { return this.service.publicLegalDocument(legalKind(kind)); }
 }
 
 @Controller('site-assets')
@@ -38,8 +38,8 @@ export class PublicSiteAssetController {
 export class AdminSiteSettingsController {
   constructor(private readonly service: SiteSettingsService) {}
   @Get() get() { return this.service.adminGet(); }
-  @Put('legal/:kind') saveLegal(@Param('kind') kind: string, @Body('content') content: unknown, @Req() request: { admin: { userCode: string } }) {
-    return this.service.saveLegalDocument(legalKind(kind), content, request.admin.userCode);
+  @Put('legal/:kind') saveLegal(@Param('kind') kind: string, @Body('content') content: unknown, @Body('published') published: unknown, @Req() request: { admin: { userCode: string } }) {
+    return this.service.saveLegalDocument(legalKind(kind), content, request.admin.userCode, published);
   }
   @Put() @UseInterceptors(FileFieldsInterceptor([{ name: 'ogImage', maxCount: 1 }, { name: 'favicon', maxCount: 1 }, { name: 'appleIcon', maxCount: 1 }, { name: 'androidIcon192', maxCount: 1 }, { name: 'androidIcon512', maxCount: 1 }, { name: 'maskableIcon', maxCount: 1 }], { limits: { fileSize: 5 * 1024 * 1024, files: 6 } }))
   save(@Body('settings') settings: string, @UploadedFiles() files: { ogImage?: SiteAssetFile[]; favicon?: SiteAssetFile[]; appleIcon?: SiteAssetFile[]; androidIcon192?: SiteAssetFile[]; androidIcon512?: SiteAssetFile[]; maskableIcon?: SiteAssetFile[] }, @Req() request: { admin: { userCode: string } }) {

@@ -3,6 +3,7 @@ import { SiteSettingsRepository, type SiteSettingsInput, type SiteSettingsRow } 
 import { parseExtraMeta, parseSnippets } from './site-settings-validation';
 import { discardSiteAsset, saveSiteAsset, type SiteAssetFile } from './site-asset-storage';
 import { sanitizeLegalHtml } from './legal-html';
+import { legalDocumentVersion } from '../../account/legal-consent';
 
 export const defaultSiteSettings: SiteSettingsRow = {
   siteName: '오픈다모아', defaultTitle: '오픈다모아', titleSuffix: ' | 오픈다모아',
@@ -16,6 +17,7 @@ export const defaultSiteSettings: SiteSettingsRow = {
   tossPosLeadNotificationEmails: null,
   privacyPolicy: null, termsOfService: null,
   privacyPolicyFormat: 'text', termsOfServiceFormat: 'text',
+  marketingConsent: null, marketingConsentFormat: 'html', marketingConsentPublished: 0,
 };
 
 const fields = new Set(['siteName','defaultTitle','titleSuffix','description','keywords','canonicalUrl','allowIndexing',
@@ -58,16 +60,20 @@ export class SiteSettingsService {
 
   async adminGet() { return await this.repository.get() ?? defaultSiteSettings; }
 
-  async publicLegalDocument(kind: 'privacy' | 'terms') {
+  async publicLegalDocument(kind: 'privacy' | 'terms' | 'marketing') {
     const document = await this.repository.legalDocument(kind);
-    return document.format === 'html' && document.content ? { ...document, content: sanitizeLegalHtml(document.content) } : document;
+    if (kind === 'marketing' && !document.published) return { content: null, format: 'html' as const, published: false, version: null };
+    return { ...document, content: document.format === 'html' && document.content ? sanitizeLegalHtml(document.content) : document.content, version: document.published && document.content ? legalDocumentVersion(document.content) : null };
   }
 
-  async saveLegalDocument(kind: 'privacy' | 'terms', content: unknown, actorCode: string) {
+  async saveLegalDocument(kind: 'privacy' | 'terms' | 'marketing', content: unknown, actorCode: string, published?: unknown) {
     if (typeof content !== 'string' || content.length > 200000 || content.includes('\0')) throw new BadRequestException('약관 내용을 20만 자 이내로 입력해 주세요.');
     // 다른 환경설정 저장 요청과 분리해 문서 한 개만 변경하며 줄바꿈과 공백을 그대로 보존한다.
+    if (kind === 'marketing' && typeof published !== 'boolean') throw new BadRequestException('게시 여부를 확인해 주세요.');
     const clean = sanitizeLegalHtml(content);
-    await this.repository.saveLegalDocument(kind, clean.replace(/<[^>]*>/g, '').trim() ? clean : null, actorCode);
+    const saved = clean.replace(/<[^>]*>/g, '').trim() ? clean : null;
+    if (kind === 'marketing' && published && !saved) throw new BadRequestException('게시할 동의 문서를 입력해 주세요.');
+    await this.repository.saveLegalDocument(kind, saved, actorCode, published as boolean | undefined);
     return this.repository.legalDocument(kind);
   }
 

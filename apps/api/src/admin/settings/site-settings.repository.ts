@@ -15,8 +15,9 @@ export type SiteSettingsRow = {
   tossPosLeadNotificationEmails: string | null;
   privacyPolicy: string | null; termsOfService: string | null;
   privacyPolicyFormat: 'text' | 'html'; termsOfServiceFormat: 'text' | 'html';
+  marketingConsent: string | null; marketingConsentFormat: 'text' | 'html'; marketingConsentPublished: number;
 };
-export type SiteSettingsInput = Omit<SiteSettingsRow, 'updatedAt' | 'privacyPolicy' | 'termsOfService' | 'privacyPolicyFormat' | 'termsOfServiceFormat'>;
+export type SiteSettingsInput = Omit<SiteSettingsRow, 'updatedAt' | 'privacyPolicy' | 'termsOfService' | 'privacyPolicyFormat' | 'termsOfServiceFormat' | 'marketingConsent' | 'marketingConsentFormat' | 'marketingConsentPublished'>;
 
 @Injectable()
 export class SiteSettingsRepository {
@@ -37,6 +38,7 @@ export class SiteSettingsRepository {
       toss_pos_lead_notification_emails AS tossPosLeadNotificationEmails,
       privacy_policy AS privacyPolicy, terms_of_service AS termsOfService,
       privacy_policy_format AS privacyPolicyFormat, terms_of_service_format AS termsOfServiceFormat,
+      marketing_consent AS marketingConsent, marketing_consent_format AS marketingConsentFormat, marketing_consent_published AS marketingConsentPublished,
       updated_at AS updatedAt FROM site_settings WHERE idx=1 LIMIT 1`.execute(this.database.db);
     return result.rows[0] ?? null;
   }
@@ -46,17 +48,20 @@ export class SiteSettingsRepository {
     return result.rows[0]?.emails?.split(',').map(email => email.trim()).filter(Boolean) ?? [];
   }
 
-  async legalDocument(kind: 'privacy' | 'terms'): Promise<{ content: string | null; format: 'text' | 'html' }> {
-    const column = kind === 'privacy' ? sql.ref('privacy_policy') : sql.ref('terms_of_service');
-    const formatColumn = kind === 'privacy' ? sql.ref('privacy_policy_format') : sql.ref('terms_of_service_format');
-    const result = await sql<{ content: string | null; format: 'text' | 'html' }>`SELECT ${column} AS content, ${formatColumn} AS format FROM site_settings WHERE idx=1 LIMIT 1`.execute(this.database.db);
-    return result.rows[0] ?? { content: null, format: 'text' };
+  async legalDocument(kind: 'privacy' | 'terms' | 'marketing'): Promise<{ content: string | null; format: 'text' | 'html'; published: boolean }> {
+    const column = sql.ref(kind === 'privacy' ? 'privacy_policy' : kind === 'terms' ? 'terms_of_service' : 'marketing_consent');
+    const formatColumn = sql.ref(kind === 'privacy' ? 'privacy_policy_format' : kind === 'terms' ? 'terms_of_service_format' : 'marketing_consent_format');
+    const publishedColumn = kind === 'marketing' ? sql.ref('marketing_consent_published') : sql`1`;
+    const result = await sql<{ content: string | null; format: 'text' | 'html'; published: number }>`SELECT ${column} AS content, ${formatColumn} AS format, ${publishedColumn} AS published FROM site_settings WHERE idx=1 LIMIT 1`.execute(this.database.db);
+    const row = result.rows[0];
+    return row ? { content: row.content, format: row.format, published: Boolean(row.published && row.content) } : { content: null, format: 'text', published: false };
   }
 
-  async saveLegalDocument(kind: 'privacy' | 'terms', content: string | null, actorCode: string): Promise<void> {
-    const column = kind === 'privacy' ? sql.ref('privacy_policy') : sql.ref('terms_of_service');
-    const formatColumn = kind === 'privacy' ? sql.ref('privacy_policy_format') : sql.ref('terms_of_service_format');
-    await sql`UPDATE site_settings SET ${column}=${content}, ${formatColumn}='html', updated_by_user_idx=(SELECT idx FROM users WHERE user_code=${actorCode} AND role_code='admin' LIMIT 1) WHERE idx=1`.execute(this.database.db);
+  async saveLegalDocument(kind: 'privacy' | 'terms' | 'marketing', content: string | null, actorCode: string, published?: boolean): Promise<void> {
+    const column = sql.ref(kind === 'privacy' ? 'privacy_policy' : kind === 'terms' ? 'terms_of_service' : 'marketing_consent');
+    const formatColumn = sql.ref(kind === 'privacy' ? 'privacy_policy_format' : kind === 'terms' ? 'terms_of_service_format' : 'marketing_consent_format');
+    const publication = kind === 'marketing' ? sql`, marketing_consent_published=${content && published ? 1 : 0}` : sql``;
+    await sql`UPDATE site_settings SET ${column}=${content}, ${formatColumn}='html' ${publication}, updated_by_user_idx=(SELECT idx FROM users WHERE user_code=${actorCode} AND role_code='admin' LIMIT 1) WHERE idx=1`.execute(this.database.db);
   }
 
   async save(value: SiteSettingsInput, actorCode: string): Promise<void> {

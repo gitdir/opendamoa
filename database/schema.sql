@@ -34,10 +34,49 @@ CREATE TABLE users (
   last_login_at DATETIME(6) NULL COMMENT '마지막 로그인 일시',
   terms_accepted_at DATETIME(6) NULL COMMENT '이용약관 동의 일시',
   privacy_accepted_at DATETIME(6) NULL COMMENT '개인정보 수집 이용 동의 일시',
+  terms_document_version CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '동의한 이용약관 문서 해시',
+  privacy_document_version CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '동의한 개인정보 문서 해시',
   marketing_accepted_at DATETIME(6) NULL COMMENT '선택 마케팅 수신 동의 일시',
+  marketing_withdrawn_at DATETIME(6) NULL COMMENT '마케팅 수신 동의 철회 일시',
+  marketing_document_version CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '수락한 마케팅 문서 해시',
   PRIMARY KEY (idx), UNIQUE KEY uq_users_user_code (user_code), UNIQUE KEY uq_users_login_id (login_id), UNIQUE KEY uq_users_email (email), UNIQUE KEY uq_users_display_name (display_name), KEY ix_users_role_status (role_code, status_code), KEY ix_users_member_created (member_type, created_at),
   CONSTRAINT chk_users_member_type CHECK ((role_code = 'admin' AND member_type IS NULL) OR (role_code IN ('user', 'partner') AND member_type IN ('general', 'business')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='사용자 계정';
+
+CREATE TABLE account_recovery_requests (
+  idx BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '계정 복구 요청 식별 번호',
+  email VARCHAR(255) NOT NULL COMMENT '복구 요청 이메일',
+  purpose VARCHAR(20) NOT NULL COMMENT '복구 목적',
+  user_idx BIGINT UNSIGNED NULL COMMENT '복구 대상 사용자 식별 번호',
+  secret_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '인증번호 또는 재설정 토큰 해시',
+  ip_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '요청 주소 해시',
+  expires_at DATETIME(6) NOT NULL COMMENT '복구 요청 만료 일시',
+  sent_at DATETIME(6) NULL COMMENT '메일 발송 완료 일시',
+  attempt_count SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '인증 실패 횟수',
+  window_started_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '발송 제한 기간 시작 일시',
+  send_count SMALLINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '기간 내 발송 횟수',
+  consumed_at DATETIME(6) NULL COMMENT '복구 요청 사용 일시',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '복구 요청 생성 일시',
+  PRIMARY KEY (idx),
+  UNIQUE KEY uq_recovery_email_purpose (email, purpose),
+  UNIQUE KEY uq_recovery_secret (secret_hash),
+  KEY ix_recovery_ip_created (ip_hash, created_at),
+  KEY ix_recovery_user (user_idx),
+  CONSTRAINT fk_recovery_user FOREIGN KEY (user_idx) REFERENCES users (idx),
+  CONSTRAINT chk_recovery_purpose CHECK (purpose IN ('login_id', 'password'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='계정 복구 인증 요청';
+
+CREATE TABLE user_marketing_consent_events (
+  idx BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '마케팅 동의 이력 식별 번호',
+  user_idx BIGINT UNSIGNED NOT NULL COMMENT '사용자 식별 번호',
+  action_code VARCHAR(20) NOT NULL COMMENT '동의 또는 철회 코드',
+  document_version CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '동의 문서 해시',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '상태 변경 일시',
+  PRIMARY KEY (idx),
+  KEY ix_marketing_events_user_created (user_idx, created_at),
+  CONSTRAINT fk_marketing_events_user FOREIGN KEY (user_idx) REFERENCES users (idx),
+  CONSTRAINT chk_marketing_events_action CHECK (action_code IN ('opt_in', 'withdraw'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='사용자 마케팅 수신 동의 변경 이력';
 
 CREATE TABLE user_social_accounts (
   idx BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '소셜 계정 연결 식별 번호',
@@ -587,6 +626,9 @@ CREATE TABLE site_settings (
   privacy_policy_format VARCHAR(10) NOT NULL DEFAULT 'text' COMMENT '개인정보처리방침 본문 형식',
   terms_of_service LONGTEXT NULL COMMENT '이용약관 본문',
   terms_of_service_format VARCHAR(10) NOT NULL DEFAULT 'text' COMMENT '이용약관 본문 형식',
+  marketing_consent LONGTEXT NULL COMMENT '마케팅 정보 수신 동의 본문',
+  marketing_consent_format VARCHAR(10) NOT NULL DEFAULT 'html' COMMENT '마케팅 동의 본문 형식',
+  marketing_consent_published TINYINT(1) NOT NULL DEFAULT 0 COMMENT '마케팅 동의 문서 게시 여부',
   updated_by_user_idx BIGINT UNSIGNED NULL COMMENT '마지막 수정 관리자 식별 번호',
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '설정 생성 일시',
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6) COMMENT '설정 수정 일시',

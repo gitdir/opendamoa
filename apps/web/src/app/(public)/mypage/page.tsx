@@ -19,7 +19,7 @@ const sectionToTab: Record<Section, string> = {
   profile: 'profile', security: 'security', social: 'social', businesses: 'business',
   applications: 'partner', portfolio:'portfolio', withdrawal: 'withdraw',
 };
-type Profile = { loginId: string | null; displayName: string; email: string | null; memberType: 'general' | 'business' | null; hasPassword: boolean };
+type Profile = { loginId: string | null; displayName: string; email: string | null; memberType: 'general' | 'business' | null; hasPassword: boolean; marketingAccepted: boolean; marketingAcceptedAt: string | null; marketingWithdrawnAt: string | null; marketingDocumentVersion: string | null };
 type Application = { businessName: string; statusCode: string; createdAt: string };
 type PartnerApplication = { idx: number; businessName: string; statusCode: string; rejectionReason: string | null; createdAt: string };
 const menus: { key: Section; label: string; icon: string }[] = [
@@ -146,6 +146,16 @@ function MyPageContent() {
     catch (cause) { setError(cause instanceof Error ? cause.message : '저장에 실패했습니다.'); }
     finally { setSaving(false); }
   }
+  async function toggleMarketingConsent() {
+    if (saving || !profile) return;
+    setSaving(true); setError('');
+    try {
+      const state = await writeJson<{ accepted: boolean; acceptedAt: string | null; withdrawnAt: string | null; documentVersion: string | null }>('/account/auth/marketing-consent', 'PUT', { accepted: !profile.marketingAccepted });
+      setProfile(current => current ? { ...current, marketingAccepted: state.accepted, marketingAcceptedAt: state.acceptedAt, marketingWithdrawnAt: state.withdrawnAt, marketingDocumentVersion: state.documentVersion } : current);
+      window.alert(state.accepted ? '마케팅 정보 수신에 동의했습니다.' : '마케팅 정보 수신 동의를 철회했습니다.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '마케팅 수신 동의를 변경하지 못했습니다.'); }
+    finally { setSaving(false); }
+  }
   async function changePassword(event: FormEvent) {
     event.preventDefault(); if (saving) return;
     if (newPassword.length < 8 || newPassword.length > 20 || newPassword !== confirmPassword) { setError('새 비밀번호는 8~20자이며 확인 값과 일치해야 합니다.'); return; }
@@ -172,7 +182,7 @@ function MyPageContent() {
             <SignupEmailVerification id="mypage-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="general" optional={!profile.hasPassword && profile.memberType === 'general'} />
             <small>이메일을 변경하거나 추가할 때는 인증이 필요합니다.</small>
             <div className="mypage-form-actions"><button type="submit" className="mypage-primary" disabled={saving}>{saving ? '저장 중...' : '변경사항 저장'}</button><button type="button" className="mypage-secondary" disabled={saving} onClick={() => { setName(profile.displayName); setEmail(profile.email ?? ''); setEmailVerified(false); setError(''); setMessage(''); }}>취소</button></div>
-          </form></>}
+            </form><div className="mypage-marketing-consent"><h3>마케팅 정보 수신 동의</h3><p>선택 동의이며 언제든 철회할 수 있습니다. <a href="/marketing-consent" target="_blank" rel="noopener noreferrer">동의 문서 보기</a></p><p>현재 상태: {profile.marketingAccepted ? '동의' : '미동의'}</p><button type="button" className={profile.marketingAccepted ? 'mypage-secondary' : 'mypage-primary'} disabled={saving} onClick={() => void toggleMarketingConsent()}>{profile.marketingAccepted ? '동의 철회' : '동의하기'}</button></div></>}
           {section === 'security' && (profile.hasPassword ? <><p className="mypage-card-description">현재 비밀번호를 확인한 뒤 변경할 수 있습니다.</p><form className="mypage-form" onSubmit={changePassword}>
             <label htmlFor="mypage-current-password">현재 비밀번호</label><input id="mypage-current-password" type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)}/>
             <label htmlFor="mypage-new-password">새 비밀번호</label><input id="mypage-new-password" type="password" autoComplete="new-password" minLength={8} maxLength={20} required value={newPassword} onChange={e => setNewPassword(e.target.value)}/><small>8~20자로 입력해주세요.</small>

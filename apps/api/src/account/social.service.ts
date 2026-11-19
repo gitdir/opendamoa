@@ -6,6 +6,7 @@ import { SocialOAuthService, type SocialProvider } from './social-oauth.service'
 import { SocialRepository } from './social.repository';
 import { EmailVerificationService } from './email-verification.service';
 import { signupPolicyStatus } from './signup-policy';
+import { consentVersions } from './legal-consent';
 
 export const PENDING_SOCIAL_COOKIE = 'opendamoa_social_pending';
 export const PENDING_SOCIAL_AGE_MS = 10 * 60 * 1000;
@@ -19,6 +20,7 @@ function duplicateKey(error: unknown, key: string): boolean {
 
 @Injectable()
 export class SocialService {
+  async signupStatus() { const status = signupPolicyStatus('social'); return { ...status, available: status.available && await this.repository.hasPublishedRequiredDocuments() }; }
   constructor(private readonly repository: SocialRepository, private readonly oauth: SocialOAuthService, private readonly emailVerification: EmailVerificationService) {}
 
   configured(provider: SocialProvider) { return this.oauth.configured(provider); }
@@ -49,17 +51,19 @@ export class SocialService {
   async register(token: string | undefined, body: Record<string, unknown>, proofToken?: string) {
     await this.pending(token);
     // 승인된 필수 약관의 버전이 설정되기 전에는 동의 기록을 만들거나 가입을 허용하지 않는다.
-    if (!signupPolicyStatus('social').available) throw new ServiceUnavailableException('필수 약관 문서가 준비되지 않아 회원가입을 완료할 수 없습니다.');
+    if (!(await this.signupStatus()).available) throw new ServiceUnavailableException('필수 약관 문서가 게시되지 않아 회원가입을 완료할 수 없습니다.');
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
     if ((email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || email.length > 255 || !displayName || displayName.length > 100) throw new BadRequestException('닉네임과 이메일을 확인해 주세요.');
     if (body.termsAccepted !== true || body.privacyAccepted !== true) throw new BadRequestException('필수 약관에 동의해 주세요.');
     const sessionToken = randomBytes(32).toString('base64url');
     try {
-      const account = await this.repository.register(sessionHash(token!), { email: email || null, displayName, marketing: body.marketingAccepted === true }, sessionHash(sessionToken), new Date(Date.now() + ACCOUNT_SESSION_AGE_MS), email ? this.emailVerification.requireToken(proofToken) : null);
+      const account = await this.repository.register(sessionHash(token!), { email: email || null, displayName, marketing: body.marketingAccepted === true, versions: consentVersions(body.consentVersions) }, sessionHash(sessionToken), new Date(Date.now() + ACCOUNT_SESSION_AGE_MS), email ? this.emailVerification.requireToken(proofToken) : null);
       return { account, token: sessionToken };
     } catch (error) {
       if (error instanceof Error && error.message === 'EMAIL_NOT_VERIFIED') throw new BadRequestException('이메일 인증을 완료해 주세요.');
+      if (error instanceof Error && error.message === 'REQUIRED_LEGAL_DOCUMENTS_UNPUBLISHED') throw new ServiceUnavailableException('필수 약관 문서가 게시되지 않았습니다.');
+      if (error instanceof Error && error.message === 'LEGAL_DOCUMENTS_CHANGED') throw new BadRequestException('약관이 변경되었습니다. 새 문서를 확인하고 다시 동의해 주세요.');
       if (error instanceof Error && error.message === 'PENDING_EXPIRED') throw new UnauthorizedException('간편 인증이 만료되었습니다. 다시 시도해 주세요.');
       if (duplicateKey(error, 'uq_users_email')) throw new ConflictException('이미 등록된 이메일입니다. 기존 계정에 연결해 주세요.');
       if (duplicateKey(error, 'uq_users_display_name')) throw new ConflictException('이미 사용 중인 닉네임입니다.');

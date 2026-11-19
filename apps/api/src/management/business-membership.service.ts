@@ -7,6 +7,7 @@ import { hashPassword, isValidNewPassword } from '../admin/auth/password';
 import { BusinessMembershipRepository, type ApplicationEdit } from './business-membership.repository';
 import { EmailVerificationService } from '../account/email-verification.service';
 import { signupPolicyStatus } from '../account/signup-policy';
+import { consentVersions } from '../account/legal-consent';
 
 type Certificate = { buffer: Buffer; originalname: string; mimetype: string; size: number };
 function certificateDirectory() {
@@ -29,12 +30,12 @@ export class BusinessMembershipService {
   private readonly logger = new Logger(BusinessMembershipService.name);
   constructor(private readonly repository: BusinessMembershipRepository, private readonly emailVerification: EmailVerificationService) {}
 
-  signupStatus() { return signupPolicyStatus('business'); }
-  signupAvailable() { return this.signupStatus().available; }
+  async signupStatus() { const status = signupPolicyStatus('business'); return { ...status, available: status.available && await this.repository.hasPublishedRequiredDocuments() }; }
+  async signupAvailable() { return (await this.signupStatus()).available; }
 
   async register(body: Record<string, unknown>, file?: Certificate, proofToken?: string) {
     // 사업자등록증·담당자 정보의 검토된 고지가 없으면 동의 사실을 저장하지 않는다.
-    if (!this.signupAvailable()) throw new ServiceUnavailableException('사업자회원 필수 약관과 개인정보 고지가 준비되지 않았습니다.');
+    if (!(await this.signupAvailable())) throw new ServiceUnavailableException('사업자회원 필수 약관과 개인정보 고지가 준비되지 않았습니다.');
     const loginId = normalizeLoginId(body.loginId);
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
@@ -57,10 +58,12 @@ export class BusinessMembershipService {
     await mkdir(certificateDirectory(), { recursive: true });
     await writeFile(join(certificateDirectory(), certificateKey), file.buffer, { flag: 'wx', mode: 0o600 });
     try {
-      return await this.repository.register({ loginId, email, displayName, passwordHash: await hashPassword(body.password), businessName, registrationNumber, certificateKey, contactName, contactPhone, address, postcode, addressDetail, notes, marketing: body.marketingAccepted === 'true' }, proofHash);
+      return await this.repository.register({ loginId, email, displayName, passwordHash: await hashPassword(body.password), businessName, registrationNumber, certificateKey, contactName, contactPhone, address, postcode, addressDetail, notes, marketing: body.marketingAccepted === 'true', versions: consentVersions(body.consentVersions) }, proofHash);
     } catch (error) {
       await unlink(join(certificateDirectory(), certificateKey)).catch(() => undefined);
       if (error instanceof Error && error.message === 'EMAIL_NOT_VERIFIED') throw new BadRequestException('이메일 인증을 완료해 주세요.');
+      if (error instanceof Error && error.message === 'REQUIRED_LEGAL_DOCUMENTS_UNPUBLISHED') throw new ServiceUnavailableException('필수 약관 문서가 게시되지 않았습니다.');
+      if (error instanceof Error && error.message === 'LEGAL_DOCUMENTS_CHANGED') throw new BadRequestException('약관이 변경되었습니다. 새 문서를 확인하고 다시 동의해 주세요.');
       if (error && typeof error === 'object' && 'code' in error && error.code === 'ER_DUP_ENTRY') throw new ConflictException('이미 사용 중인 아이디 또는 이메일입니다.');
       throw error;
     }

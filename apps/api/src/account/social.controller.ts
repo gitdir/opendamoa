@@ -7,7 +7,6 @@ import { sessionCookieOptions } from './session';
 import { PENDING_SOCIAL_AGE_MS, PENDING_SOCIAL_COOKIE, SocialService } from './social.service';
 import type { SocialProvider } from './social-oauth.service';
 import { emailProofToken } from './email-verification.service';
-import { signupPolicyStatus } from './signup-policy';
 
 type SocialRequest = AccountRequest & { headers: AccountRequest['headers'] & { host?: string } };
 type SocialResponse = { cookie: (name: string, value: string, options: object) => void; clearCookie: (name: string, options: object) => void; redirect: (status: number, url: string) => void };
@@ -23,7 +22,7 @@ function providerName(value: string): SocialProvider {
 export class SocialController {
   constructor(private readonly social: SocialService) {}
 
-  @Get('signup-status') @Header('Cache-Control', 'no-store') signupStatus() { return signupPolicyStatus('social'); }
+  @Get('signup-status') @Header('Cache-Control', 'no-store') signupStatus() { return this.social.signupStatus(); }
 
   @Get('providers') @Header('Cache-Control', 'no-store') providers() { return { kakao: this.social.configured('kakao'), naver: this.social.configured('naver') }; }
 

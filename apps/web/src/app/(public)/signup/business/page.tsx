@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { SignupAgreements } from '../../../../components/SignupAgreements';
+import { SignupAgreements, type SignupConsentVersions } from '../../../../components/SignupAgreements';
 import { SignupEmailVerification } from '../../../../components/SignupEmailVerification';
 import { SignupFeedback, type SignupFeedbackStatus } from '../../../../components/SignupFeedback';
 import { PostcodeSearch } from '../../../../components/PostcodeSearch';
 import '../../login/login.css';
 import '../signup.css';
 import './business.css';
+import { SignupTabs } from '../SignupTabs';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const idPattern = /^[a-z][a-z0-9_]{3,39}$/;
@@ -44,6 +45,7 @@ export default function BusinessSignupPage() {
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const [documentVersions, setDocumentVersions] = useState<SignupConsentVersions>({ terms: null, privacy: null, marketing: null });
   const [businessPrivacy, setBusinessPrivacy] = useState(false);
   const [available, setAvailable] = useState(false);
   const [draftMode, setDraftMode] = useState(false);
@@ -105,15 +107,16 @@ export default function BusinessSignupPage() {
     if (form.addressDetail.trim().length > 255) { showFieldError('addressDetail', '상세주소를 255자 이내로 입력해 주세요.'); return; }
     if (form.notes.trim().length > 10000) { showFieldError('notes', '추가 요청사항을 10000자 이내로 입력해 주세요.'); return; }
     if (!terms || !privacy) { showFieldError('agreements', '필수 약관에 동의해 주세요.', 'signup-agreement-terms'); return; }
+    if (!documentVersions.terms || !documentVersions.privacy) { showFieldError('agreements', '게시된 필수 약관을 확인해 주세요.', 'signup-agreement-terms'); return; }
     if (!businessPrivacy) { showFieldError('businessPrivacy', '사업자 정보 처리 고지에 동의해 주세요.', 'business-privacy'); return; }
     if (!available) { const message = '가입 설정 또는 필수 약관과 사업자 정보 처리 고지를 확인해 주세요.'; setError(message); showAlert(message, 'business-privacy'); return; }
-    const data = new FormData(); Object.entries(form).forEach(([key,value]) => data.append(key,value)); data.append('certificate',certificate); data.append('termsAccepted',String(terms)); data.append('privacyAccepted',String(privacy)); data.append('businessPrivacyAccepted',String(businessPrivacy)); data.append('marketingAccepted',String(marketing));
+    const data = new FormData(); Object.entries(form).forEach(([key,value]) => data.append(key,value)); data.append('certificate',certificate); data.append('termsAccepted',String(terms)); data.append('privacyAccepted',String(privacy)); data.append('businessPrivacyAccepted',String(businessPrivacy)); data.append('marketingAccepted',String(marketing)); data.append('consentVersions',JSON.stringify(documentVersions));
     submittingRef.current = true; setSubmitting(true);
     try { const r = await fetch(`${api}/account/business-signup`, { method:'POST', credentials:'include', body:data }); if (!r.ok) { const v = await r.json().catch(() => null); throw new Error(r.status < 500 && typeof v?.message === 'string' ? v.message : '신청에 실패했습니다. 다시 시도해 주세요.'); } router.replace('/signup/business/pending?submitted=1'); }
     catch (cause) { const message = cause instanceof Error ? cause.message : '신청에 실패했습니다.'; setError(message); showAlert(message, 'business-loginId'); }
     finally { submittingRef.current = false; setSubmitting(false); }
   }
-  return <main className="member-login-page signup-page"><section className="member-login-card signup-card business-signup-card"><h1>사업자회원 가입</h1><p className="member-login-welcome">사업자 정보를 등록하고 관리자 승인 후 업체를 관리할 수 있습니다.</p>
+  return <main className="member-login-page signup-page"><section className="member-login-card signup-card business-signup-card"><SignupTabs selected="business" /><h1>사업자회원 가입</h1><p className="member-login-welcome">사업자 정보를 등록하고 관리자 승인 후 업체를 관리할 수 있습니다.</p>
     <section className="business-signup-benefits" aria-labelledby="business-signup-benefits-title"><div className="business-signup-benefits-heading"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="9" width="16" height="12" rx="1"/><path d="M3 9h18M12 9v12M12 9H8a3 3 0 1 1 3-3c0 1.5 1 3 1 3Zm0 0h4a3 3 0 1 0-3-3c0 1.5-1 3-1 3Z"/></svg><div><h2 id="business-signup-benefits-title">가입 혜택</h2><p>사업자회원으로 가입하시면 다음과 같은 혜택을 이용하실 수 있습니다.</p></div></div><div className="business-signup-benefits-grid">{signupBenefits.map(benefit => <div className="business-signup-benefit" key={benefit.title}><span className="business-signup-benefit-icon"><BenefitIcon kind={benefit.icon}/></span><div><strong>{benefit.title}</strong><p>{benefit.description}</p></div></div>)}</div></section>
     <form className="business-signup-form" onSubmit={submit} noValidate><h2>계정 정보</h2><div className="business-signup-id">{field('loginId','아이디')}<button type="button" disabled={checkingId} onClick={checkId}>{checkingId ? '확인 중' : '중복확인'}</button></div>{idMessage && <SignupFeedback className="business-signup-hint" status={idStatus}>{idMessage}</SignupFeedback>}
       {field('password','비밀번호 (8~20자)','password')}{field('confirmPassword','비밀번호 확인','password')}{form.confirmPassword && !fieldErrors.confirmPassword && <SignupFeedback className="business-signup-hint" status={form.password === form.confirmPassword ? 'success' : 'error'}>{form.password === form.confirmPassword ? '비밀번호가 일치합니다.' : '비밀번호가 일치하지 않습니다.'}</SignupFeedback>}{field('displayName','닉네임')}<SignupEmailVerification id="business-signup-email" email={form.email} onEmailChange={value => { setForm(v => ({ ...v, email:value })); clearField('email'); }} onVerifiedChange={value => { setEmailVerified(value); if (value) clearField('email'); }} purpose="business" error={fieldErrors.email} />
@@ -131,7 +134,7 @@ export default function BusinessSignupPage() {
       <p className="business-signup-hint">등록증은 관리자 심사용 비공개 저장소에 보관됩니다. {draftMode ? '사업자 정보 처리 고지는 공식 문서 미게시 상태이며 로컬 개발 테스트에만 동의할 수 있습니다.' : '사업자 정보 처리 고지를 확인해 주세요.'}</p>
       <label className="business-signup-privacy"><input id="business-privacy" type="checkbox" checked={businessPrivacy} disabled={!available} onChange={event => { setBusinessPrivacy(event.target.checked); if (event.target.checked) clearField('businessPrivacy'); }} /> 사업자 정보 처리 고지 동의 (필수{draftMode ? ' · 로컬 테스트용 초안' : ''})</label>
       {fieldErrors.businessPrivacy && <SignupFeedback className="business-signup-hint" status="error">{fieldErrors.businessPrivacy}</SignupFeedback>}
-      <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} draftMode={draftMode} error={fieldErrors.agreements} onAllChange={v => { setTerms(v); setPrivacy(v); setMarketing(v); if (v) clearField('agreements'); }} onChange={(key,v) => { if(key==='terms')setTerms(v); else if(key==='privacy')setPrivacy(v); else setMarketing(v); if (v) clearField('agreements'); }}/>
+      <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} draftMode={draftMode} error={fieldErrors.agreements} onDocumentsChange={setDocumentVersions} onAllChange={v => { setTerms(v); setPrivacy(v); setMarketing(v); if (v) clearField('agreements'); }} onChange={(key,v) => { if(key==='terms')setTerms(v); else if(key==='privacy')setPrivacy(v); else setMarketing(v); if (v) clearField('agreements'); }}/>
       {error && <p className="member-login-error" role="alert">{error}</p>}
       <button className="member-login-submit" type="submit" disabled={submitting}>{submitting ? '신청 중...' : '사업자회원 가입 신청'}</button>
     </form><p className="signup-login-link">이미 계정이 있으신가요? <a href="/login?type=business">로그인</a></p>

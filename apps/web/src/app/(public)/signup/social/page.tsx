@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { SignupAgreements } from '../../../../components/SignupAgreements';
+import { SignupAgreements, type SignupConsentVersions } from '../../../../components/SignupAgreements';
 import { SignupEmailVerification } from '../../../../components/SignupEmailVerification';
 import '../../login/login.css';
 import '../signup.css';
@@ -41,6 +41,7 @@ export default function SocialSignupPage() {
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const [documentVersions, setDocumentVersions] = useState<SignupConsentVersions>({ terms: null, privacy: null, marketing: null });
   const [linkMode, setLinkMode] = useState(false);
   const [localLoginId, setLocalLoginId] = useState('');
   const [localPassword, setLocalPassword] = useState('');
@@ -83,10 +84,11 @@ export default function SocialSignupPage() {
     if (email.trim() && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255)) { setMessage('올바른 이메일 주소를 입력해 주세요.'); return; }
     if (email.trim() && !emailVerified) { setMessage('이메일 인증을 완료해 주세요.'); return; }
     if (!terms || !privacy) { setMessage('필수 약관에 동의해 주세요.'); return; }
+    if (!documentVersions.terms || !documentVersions.privacy) { setMessage('게시된 필수 약관을 확인해 주세요.'); return; }
     if (!signupAvailable) { setMessage('필수 약관 문서가 준비되지 않아 회원가입할 수 없습니다.'); return; }
     setWorking(true);
     try {
-      await post('/account/social/register', { displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing });
+      await post('/account/social/register', { displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing, consentVersions: documentVersions });
       router.replace('/partner');
     } catch (error) { setMessage(error instanceof Error ? error.message : '회원가입에 실패했습니다.'); }
     finally { setWorking(false); }
@@ -124,7 +126,7 @@ export default function SocialSignupPage() {
         <label htmlFor="social-signup-name">닉네임 <span className="signup-required">*</span></label>
         <div className="member-login-input"><FieldIcon /><input id="social-signup-name" required maxLength={100} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="표시할 닉네임" /></div>
         <details className="social-signup-optional-email"><summary>이메일 추가 (선택)</summary><p>이메일을 입력하면 인증 후 연락·복구용으로 저장됩니다. 나중에 마이페이지에서도 추가할 수 있습니다.</p><SignupEmailVerification id="social-signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="social" optional /></details>
-        <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} onAllChange={checked => { setTerms(checked); setPrivacy(checked); setMarketing(checked); }} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); }} />
+        <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} onDocumentsChange={setDocumentVersions} onAllChange={checked => { setTerms(checked); setPrivacy(checked); setMarketing(checked); }} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); }} />
         {message && <p className="member-login-error" role="alert">{message}</p>}
         <button className="member-login-submit" type="submit" disabled={working || !signupAvailable || !terms || !privacy}>{working ? '처리 중…' : '가입 완료'}</button>
       </form>

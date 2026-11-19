@@ -7,6 +7,7 @@ import { hashPassword, isValidNewPassword, verifyPassword } from '../admin/auth/
 import { AccountRepository } from './account.repository';
 import { EmailVerificationService } from './email-verification.service';
 import { signupPolicyStatus } from './signup-policy';
+import { consentVersions } from './legal-consent';
 
 export const ACCOUNT_COOKIE = SESSION_COOKIE;
 export const ACCOUNT_SESSION_AGE_MS = SESSION_AGE_MS;
@@ -15,7 +16,7 @@ export const ACCOUNT_SESSION_AGE_MS = SESSION_AGE_MS;
 export class AccountService {
   constructor(private readonly repository: AccountRepository, private readonly emailVerification: EmailVerificationService, private readonly adminAuth: AuthService) {}
 
-  signupStatus() { return signupPolicyStatus('general'); }
+  async signupStatus() { const status = signupPolicyStatus('general'); return { ...status, available: status.available && await this.repository.hasPublishedRequiredDocuments() }; }
 
   async loginIdAvailability(value: unknown) {
     const loginId = normalizeLoginId(value);
@@ -25,15 +26,15 @@ export class AccountService {
 
   async register(body: Record<string, unknown>, proofToken?: string) {
     if (body.memberType !== undefined && body.memberType !== 'general') throw new BadRequestException('일반회원 가입 요청만 허용됩니다.');
-    if (!this.signupStatus().available) throw new ServiceUnavailableException('필수 약관 문서가 준비되지 않아 회원가입을 완료할 수 없습니다.');
+    if (!(await this.signupStatus()).available) throw new ServiceUnavailableException('필수 약관 문서가 게시되지 않아 회원가입을 완료할 수 없습니다.');
     if (body.termsAccepted !== true || body.privacyAccepted !== true) throw new BadRequestException('필수 약관에 동의해 주세요.');
     const loginId = normalizeLoginId(body.loginId);
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
     if (!loginId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255 || !displayName || displayName.length > 100 || !isValidNewPassword(body.password) || body.password !== body.confirmPassword) throw new BadRequestException('아이디, 이메일, 이름과 8–20자 비밀번호 확인을 확인하세요.');
     const proofHash = this.emailVerification.requireToken(proofToken);
-    try { return { userCode: await this.repository.createUser(loginId, email, displayName, await hashPassword(body.password), body.marketingAccepted === true, proofHash) }; }
-    catch (error) { if (error instanceof Error && error.message === 'EMAIL_NOT_VERIFIED') throw new BadRequestException('이메일 인증을 완료해 주세요.'); if (error && typeof error === 'object' && 'code' in error && error.code === 'ER_DUP_ENTRY') throw new ConflictException('이미 사용 중인 아이디 또는 이메일입니다.'); throw error; }
+    try { return { userCode: await this.repository.createUser(loginId, email, displayName, await hashPassword(body.password), body.marketingAccepted === true, proofHash, consentVersions(body.consentVersions)) }; }
+    catch (error) { if (error instanceof Error && error.message === 'EMAIL_NOT_VERIFIED') throw new BadRequestException('이메일 인증을 완료해 주세요.'); if (error instanceof Error && error.message === 'REQUIRED_LEGAL_DOCUMENTS_UNPUBLISHED') throw new ServiceUnavailableException('필수 약관 문서가 게시되지 않았습니다.'); if (error instanceof Error && error.message === 'LEGAL_DOCUMENTS_CHANGED') throw new BadRequestException('약관이 변경되었습니다. 새 문서를 확인하고 다시 동의해 주세요.'); if (error && typeof error === 'object' && 'code' in error && error.code === 'ER_DUP_ENTRY') throw new ConflictException('이미 사용 중인 아이디 또는 이메일입니다.'); throw error; }
   }
 
   async login(loginIdInput: string, password: string, memberType: unknown = 'general') {
@@ -71,7 +72,12 @@ export class AccountService {
   async memberProfile(userIdx: number) {
     const profile = await this.repository.memberProfile(userIdx);
     if (!profile) throw new UnauthorizedException();
-    return { loginId: profile.loginId, displayName: profile.displayName, email: profile.email, memberType: profile.memberType, hasPassword: Boolean(profile.hasPassword) };
+    return { loginId: profile.loginId, displayName: profile.displayName, email: profile.email, memberType: profile.memberType, hasPassword: Boolean(profile.hasPassword), marketingAccepted: Boolean(profile.marketingAcceptedAt), marketingAcceptedAt: profile.marketingAcceptedAt, marketingWithdrawnAt: profile.marketingWithdrawnAt, marketingDocumentVersion: profile.marketingDocumentVersion };
+  }
+
+  async updateMarketingConsent(userIdx: number, body: Record<string, unknown>) {
+    if (typeof body.accepted !== 'boolean') throw new BadRequestException('마케팅 수신 동의 값을 확인해 주세요.');
+    return this.repository.changeMarketingConsent(userIdx, body.accepted);
   }
 
   async updateMemberProfile(userIdx: number, body: Record<string, unknown>, proofToken?: string) {

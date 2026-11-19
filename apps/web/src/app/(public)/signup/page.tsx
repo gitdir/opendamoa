@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { SignupAgreements } from '../../../components/SignupAgreements';
+import { SignupAgreements, type SignupConsentVersions } from '../../../components/SignupAgreements';
 import { SignupEmailVerification } from '../../../components/SignupEmailVerification';
 import { SignupFeedback, type SignupFeedbackStatus } from '../../../components/SignupFeedback';
 import '../login/login.css';
 import './signup.css';
+import { SignupTabs } from './SignupTabs';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const loginIdPattern = /^[a-z][a-z0-9_]{3,39}$/;
@@ -41,6 +42,7 @@ export default function SignupPage() {
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const [documentVersions, setDocumentVersions] = useState<SignupConsentVersions>({ terms: null, privacy: null, marketing: null });
   const [error, setError] = useState('');
   const [idMessage, setIdMessage] = useState('');
   const [idStatus, setIdStatus] = useState<SignupFeedbackStatus>('neutral');
@@ -117,11 +119,12 @@ export default function SignupPage() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255) { showFieldError('email', '올바른 이메일 주소를 입력해 주세요.', 'signup-email'); return; }
     if (!emailVerified) { showFieldError('email', '이메일 인증을 완료해 주세요.', 'signup-email'); return; }
     if (!terms || !privacy) { showFieldError('agreements', '필수 약관에 동의해 주세요.', 'signup-agreement-terms'); return; }
+    if (!documentVersions.terms || !documentVersions.privacy) { showFieldError('agreements', '게시된 필수 약관을 확인해 주세요.', 'signup-agreement-terms'); return; }
     if (!signupStatus.available) { const message = '가입 설정 또는 필수 약관 상태를 확인해 주세요.'; setError(message); showAlert(message, 'signup-agreement-terms'); return; }
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const response = await fetch(`${api}/account/auth/register`, { method:'POST', credentials:'include', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ loginId:normalized, password, confirmPassword:confirmation, displayName:displayName.trim(), email:email.trim(), termsAccepted:terms, privacyAccepted:privacy, marketingAccepted:marketing, memberType:'general' }) });
+      const response = await fetch(`${api}/account/auth/register`, { method:'POST', credentials:'include', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ loginId:normalized, password, confirmPassword:confirmation, displayName:displayName.trim(), email:email.trim(), termsAccepted:terms, privacyAccepted:privacy, marketingAccepted:marketing, consentVersions:documentVersions, memberType:'general' }) });
       if (!response.ok) { const result = await response.json().catch(() => null) as { message?: string } | null; throw new Error(response.status < 500 && typeof result?.message === 'string' ? result.message : '가입에 실패했습니다. 다시 시도해 주세요.'); }
       router.replace('/login?signup=complete');
     } catch (cause) { const message = cause instanceof Error ? cause.message : '가입에 실패했습니다.'; setError(message); showAlert(message, 'signup-id'); }
@@ -129,6 +132,7 @@ export default function SignupPage() {
   }
 
   return <main className="member-login-page signup-page"><section className="member-login-card signup-card" aria-labelledby="signup-title">
+    <SignupTabs selected="general" />
     <h1 id="signup-title">회원가입</h1>
     <p className="member-login-welcome">오픈다모아의 다양한 정보를 이용하려면<br />회원가입 후 시작하세요.</p>
     <form className="member-login-form signup-form" onSubmit={submit} noValidate>
@@ -146,7 +150,7 @@ export default function SignupPage() {
       <div className="member-login-input"><FieldIcon kind="user" /><input id="signup-name" autoComplete="nickname" required maxLength={100} value={displayName} onChange={event => { setDisplayName(event.target.value); clearField('displayName'); }} placeholder="표시할 이름 또는 닉네임" /></div>
       {fieldErrors.displayName && <SignupFeedback className="signup-field-message" status="error">{fieldErrors.displayName}</SignupFeedback>}
       <SignupEmailVerification id="signup-email" email={email} onEmailChange={value => { setEmail(value); clearField('email'); }} onVerifiedChange={value => { setEmailVerified(value); if (value) clearField('email'); }} purpose="general" error={fieldErrors.email} />
-      <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} draftMode={signupStatus.draftMode} error={fieldErrors.agreements} onAllChange={setAllAgreements} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); if (checked) clearField('agreements'); }} />
+      <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} draftMode={signupStatus.draftMode} error={fieldErrors.agreements} onDocumentsChange={setDocumentVersions} onAllChange={setAllAgreements} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); if (checked) clearField('agreements'); }} />
       {error && <p className="member-login-error" role="alert">{error}</p>}
       <button type="submit" className="member-login-submit" disabled={submitting}>{submitting ? '가입 중...' : '회원가입'}</button>
     </form>

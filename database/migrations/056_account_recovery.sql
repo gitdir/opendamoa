@@ -1,0 +1,22 @@
+CREATE TABLE account_recovery_requests (
+  idx BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '계정 복구 요청 식별 번호',
+  email VARCHAR(255) NOT NULL COMMENT '복구 요청 이메일',
+  purpose VARCHAR(20) NOT NULL COMMENT '복구 목적',
+  user_idx BIGINT UNSIGNED NULL COMMENT '복구 대상 사용자 식별 번호',
+  secret_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '인증번호 또는 재설정 토큰 해시',
+  ip_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '요청 주소 해시',
+  expires_at DATETIME(6) NOT NULL COMMENT '복구 요청 만료 일시',
+  sent_at DATETIME(6) NULL COMMENT '메일 발송 완료 일시',
+  attempt_count SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '인증 실패 횟수',
+  window_started_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '발송 제한 기간 시작 일시',
+  send_count SMALLINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '기간 내 발송 횟수',
+  consumed_at DATETIME(6) NULL COMMENT '복구 요청 사용 일시',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '복구 요청 생성 일시',
+  PRIMARY KEY (idx),
+  UNIQUE KEY uq_recovery_email_purpose (email, purpose),
+  UNIQUE KEY uq_recovery_secret (secret_hash),
+  KEY ix_recovery_ip_created (ip_hash, created_at),
+  KEY ix_recovery_user (user_idx),
+  CONSTRAINT fk_recovery_user FOREIGN KEY (user_idx) REFERENCES users (idx),
+  CONSTRAINT chk_recovery_purpose CHECK (purpose IN ('login_id', 'password'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='계정 복구 인증 요청';

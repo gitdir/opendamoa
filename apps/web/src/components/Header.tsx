@@ -12,13 +12,11 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   // const [searchOpen, setSearchOpen] = useState(false);
-  const [signupOpen, setSignupOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [account, setAccount] = useState<Member | null | undefined>(undefined);
   const [sessionError, setSessionError] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
-  const signupRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
   // const searchTrigger = useRef<HTMLButtonElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -76,8 +74,8 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
   }
   function openBusinessRegistration(event: ReactMouseEvent<HTMLAnchorElement>) { void checkBusinessRegistration(event, registrationChecking); }
   useEffect(() => {
-    function close(event: MouseEvent) { if (signupRef.current && !signupRef.current.contains(event.target as Node)) setSignupOpen(false); if (accountRef.current && !accountRef.current.contains(event.target as Node)) setAccountOpen(false); }
-    function escape(event: globalThis.KeyboardEvent) { if (event.key === 'Escape') { setSignupOpen(false); setAccountOpen(false); } }
+    function close(event: MouseEvent) { if (accountRef.current && !accountRef.current.contains(event.target as Node)) setAccountOpen(false); }
+    function escape(event: globalThis.KeyboardEvent) { if (event.key === 'Escape') setAccountOpen(false); }
     document.addEventListener('mousedown', close); document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape); };
   }, []);
@@ -93,7 +91,7 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
       <div className="header-actions">
         {/* <button ref={searchTrigger} type="button" className="header-search" aria-label="업체 검색 열기" onClick={() => setSearchOpen(true)}><SearchIcon /></button> */}
         <div className="header-auth-slot">{account === null && <><a href="/login" className="header-auth">로그인</a>
-        <div ref={signupRef} className="header-signup-menu"><button type="button" className="header-auth" aria-expanded={signupOpen} aria-controls="header-signup-options" onClick={() => setSignupOpen(value => !value)}>회원가입</button><div id="header-signup-options" className="header-signup-options" hidden={!signupOpen}><a href="/signup" onClick={() => setSignupOpen(false)}>일반회원 가입</a><a href="/signup/business" onClick={() => setSignupOpen(false)}>사업자회원 가입</a></div></div></>}
+        <a href="/signup" className="header-auth">회원가입</a></>}
         {account && <div ref={accountRef} className="header-account-menu"><button type="button" className="header-account-trigger" aria-expanded={accountOpen} aria-controls="header-account-options" onClick={() => setAccountOpen(value => !value)}><ProfileIcon /><span className="header-account-name">{account.displayName || account.loginId}</span><ChevronIcon open={accountOpen} /></button><div id="header-account-options" className="header-account-options" hidden={!accountOpen}><div className="header-account-summary"><strong>{account.displayName || account.loginId}</strong><span>{account.roleCode === 'admin' ? '관리자' : account.memberType === 'business' ? '사업자회원' : '일반회원'}</span></div>{account.roleCode === 'admin' ? <a href="/odadmin" onClick={() => setAccountOpen(false)}>관리자 페이지</a> : <a href="/mypage" onClick={() => setAccountOpen(false)}>마이페이지</a>}{account.canManage && <a href="/mypage?tab=business" onClick={() => setAccountOpen(false)}>내 업체 관리</a>}<button type="button" disabled={loggingOut} onClick={logout}>로그아웃</button>{logoutError && <p role="alert">{logoutError}</p>}</div></div>}</div>
       </div>
       <div className="header-mobile-actions">{/* <button type="button" className="header-search" aria-label="업체 검색 열기" onClick={event => { searchTrigger.current = event.currentTarget; setSearchOpen(true); }}><SearchIcon /></button> */}<button ref={menuTrigger} type="button" aria-label="메뉴 열기" aria-expanded={open} aria-controls="mobile-navigation" onClick={() => setOpen(true)} className="header-menu-button">☰</button></div>

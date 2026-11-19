@@ -44,6 +44,10 @@
 .admin-dashboard strong { display:block; margin-top:10px; font-size:28px; color:#10234b; }
 .admin-placeholder p { color:#64748b; }
 .admin-settings { width:100%; min-width:0; padding:22px; border:1px solid #e0e7f0; border-radius:10px; background:#fff; }
+.admin-settings-tabs { display:flex; justify-content:flex-start; gap:16px; border-bottom:1px solid #e0e7f0; margin:16px 0 20px; }
+.admin-settings-tab { flex:none; width:fit-content; padding:10px 12px; margin-bottom:-1px; border:0; border-bottom:2px solid transparent; background:transparent; color:#5c6b7e; font:inherit; font-weight:700; cursor:pointer; }
+.admin-settings-tab.is-active { color:#e82940; border-bottom-color:#e82940; }
+.admin-settings-tab:focus-visible { outline:2px solid #e82940; outline-offset:2px; }
 .admin-settings form { display:grid; gap:20px; }
 .admin-settings fieldset { display:grid; gap:12px; min-width:0; padding:18px; border:1px solid #e0e7f0; border-radius:9px; }
 .admin-settings legend { padding:0 6px; color:#14233d; font-size:16px; font-weight:700; }
