@@ -22,8 +22,8 @@ CREATE TABLE signup_email_verifications (
 CREATE TABLE users (
   idx BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '사용자 식별 번호',
   user_code CHAR(12) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '사용자 공개 식별 코드',
-  login_id VARCHAR(40) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL COMMENT '계정 로그인 아이디',
-  email VARCHAR(255) NOT NULL COMMENT '연락 및 복구 이메일',
+  login_id VARCHAR(40) CHARACTER SET ascii COLLATE ascii_general_ci NULL COMMENT '비밀번호 로그인 아이디',
+  email VARCHAR(255) NULL COMMENT '인증된 연락 및 복구 이메일',
   password_hash VARCHAR(255) NULL COMMENT '비밀번호 해시 또는 소셜 전용 계정의 빈 값',
   display_name VARCHAR(100) NOT NULL COMMENT '표시 이름',
   role_code VARCHAR(30) NOT NULL DEFAULT 'user' COMMENT '사용자 권한 코드',
@@ -35,7 +35,7 @@ CREATE TABLE users (
   terms_accepted_at DATETIME(6) NULL COMMENT '이용약관 동의 일시',
   privacy_accepted_at DATETIME(6) NULL COMMENT '개인정보 수집 이용 동의 일시',
   marketing_accepted_at DATETIME(6) NULL COMMENT '선택 마케팅 수신 동의 일시',
-  PRIMARY KEY (idx), UNIQUE KEY uq_users_user_code (user_code), UNIQUE KEY uq_users_login_id (login_id), UNIQUE KEY uq_users_email (email), KEY ix_users_role_status (role_code, status_code), KEY ix_users_member_created (member_type, created_at),
+  PRIMARY KEY (idx), UNIQUE KEY uq_users_user_code (user_code), UNIQUE KEY uq_users_login_id (login_id), UNIQUE KEY uq_users_email (email), UNIQUE KEY uq_users_display_name (display_name), KEY ix_users_role_status (role_code, status_code), KEY ix_users_member_created (member_type, created_at),
   CONSTRAINT chk_users_member_type CHECK ((role_code = 'admin' AND member_type IS NULL) OR (role_code IN ('user', 'partner') AND member_type IN ('general', 'business')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='사용자 계정';
 

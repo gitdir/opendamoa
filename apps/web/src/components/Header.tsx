@@ -6,7 +6,7 @@ import { Container } from './Container';
 import { MobileDrawer } from './MobileDrawer';
 import { openBusinessRegistration as checkBusinessRegistration } from './openBusinessRegistration';
 import type { NavigationItem } from '../config/publicNavigation';
-type Member = { displayName: string; loginId: string; memberType: 'general' | 'business' | null; roleCode: string; canManage: boolean };
+type Member = { displayName: string; loginId: string | null; memberType: 'general' | 'business' | null; roleCode: string; canManage: boolean };
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 export function Header({ navigation }: { navigation: NavigationItem[] }) {
   const pathname = usePathname();
@@ -52,7 +52,7 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
     }
     function loginSucceeded(event: Event) {
       const member = (event as CustomEvent<Pick<Member, 'displayName' | 'loginId' | 'memberType'> & { roleCode?: string }>).detail;
-      if (!member || typeof member.loginId !== 'string' || typeof member.displayName !== 'string') return;
+      if (!member || (member.loginId !== null && typeof member.loginId !== 'string') || typeof member.displayName !== 'string') return;
       // 로그인 API가 확정한 계정을 즉시 표시하고, 이전 세션 조회 응답은 무시합니다.
       requestVersion++;
       setAccount({ ...member, roleCode: member.roleCode ?? (member.memberType === 'business' ? 'partner' : 'user'), canManage: false });

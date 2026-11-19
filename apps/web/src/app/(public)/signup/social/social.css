@@ -9,3 +9,6 @@
 .social-signup-back { display: block; margin: 20px auto 0; color: #52627d; text-decoration: underline; }
 .social-signup-pending { padding: 28px; color: #344968; text-align: center; }
 .social-signup-pending a { display: inline-block; margin-top: 12px; color: #f20b35; font-weight: 700; }
+.social-signup-optional-email { margin: 12px 0; color: #344968; }
+.social-signup-optional-email summary { cursor: pointer; font-weight: 700; }
+.social-signup-optional-email > p { margin: 8px 0; font-size: var(--font-signup-agreement); color: #52627d; }

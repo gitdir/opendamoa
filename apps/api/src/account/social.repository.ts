@@ -6,7 +6,7 @@ import type { SocialProvider, VerifiedSocialIdentity } from './social-oauth.serv
 import { EmailVerificationRepository } from './email-verification.repository';
 
 export type PendingSocialRow = { idx: number; provider: SocialProvider; providerUserId: string; suggestedName: string | null; suggestedEmail: string | null };
-type LinkedAccountRow = { idx: number; userCode: string; loginId: string; displayName: string; roleCode: string; memberType: string | null; statusCode: string };
+type LinkedAccountRow = { idx: number; userCode: string; loginId: string | null; displayName: string; roleCode: string; memberType: string | null; statusCode: string };
 
 @Injectable()
 export class SocialRepository {
@@ -35,19 +35,20 @@ export class SocialRepository {
     return result.rows[0] ?? null;
   }
 
-  async register(tokenHash: string, input: { loginId: string; email: string; displayName: string; marketing: boolean }, sessionHashValue: string, sessionExpiresAt: Date, proofHash: string): Promise<{ userCode: string; loginId: string; displayName: string }> {
+  async register(tokenHash: string, input: { email: string | null; displayName: string; marketing: boolean }, sessionHashValue: string, sessionExpiresAt: Date, proofHash: string | null): Promise<{ userCode: string; loginId: null; displayName: string }> {
     return createWithPublicCode('uq_users_user_code', async userCode => this.database.db.transaction().execute(async trx => {
       const pending = (await sql<PendingSocialRow>`SELECT idx, provider, provider_user_id AS providerUserId, suggested_name AS suggestedName, suggested_email AS suggestedEmail FROM pending_social_auth WHERE token_hash = ${tokenHash} AND expires_at > NOW(6) LIMIT 1 FOR UPDATE`.execute(trx)).rows[0];
       if (!pending) throw new Error('PENDING_EXPIRED');
       // 제공자 이메일은 검증 여부가 저장되지 않으므로 실제 입력 주소의 메일 인증을 요구한다.
-      if (!await this.emailVerification.consume(trx, proofHash, input.email, 'social')) throw new Error('EMAIL_NOT_VERIFIED');
-      const created = await sql`INSERT INTO users (user_code, login_id, email, password_hash, display_name, role_code, member_type, status_code, terms_accepted_at, privacy_accepted_at, marketing_accepted_at) VALUES (${userCode}, ${input.loginId}, ${input.email}, NULL, ${input.displayName}, 'user', 'general', 'active', NOW(6), NOW(6), ${input.marketing ? sql`NOW(6)` : sql`NULL`})`.execute(trx);
+      // 제공자 추천 이메일은 저장하지 않고 사용자가 입력·인증한 주소만 보관한다.
+      if (input.email && (!proofHash || !await this.emailVerification.consume(trx, proofHash, input.email, 'social'))) throw new Error('EMAIL_NOT_VERIFIED');
+      const created = await sql`INSERT INTO users (user_code, login_id, email, password_hash, display_name, role_code, member_type, status_code, terms_accepted_at, privacy_accepted_at, marketing_accepted_at) VALUES (${userCode}, NULL, ${input.email}, NULL, ${input.displayName}, 'user', 'general', 'active', NOW(6), NOW(6), ${input.marketing ? sql`NOW(6)` : sql`NULL`})`.execute(trx);
       const userIdx = Number(created.insertId);
       await sql`INSERT INTO user_social_accounts (user_idx, provider, provider_user_id) VALUES (${userIdx}, ${pending.provider}, ${pending.providerUserId})`.execute(trx);
       await sql`INSERT INTO account_sessions (user_idx, token_hash, expires_at) VALUES (${userIdx}, ${sessionHashValue}, ${sessionExpiresAt})`.execute(trx);
       await sql`UPDATE users SET last_login_at = NOW(6) WHERE idx = ${userIdx}`.execute(trx);
       await sql`DELETE FROM pending_social_auth WHERE idx = ${pending.idx}`.execute(trx);
-      return { userCode, loginId: input.loginId, displayName: input.displayName };
+      return { userCode, loginId: null, displayName: input.displayName };
     }));
   }
 

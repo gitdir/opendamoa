@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseService } from '../../database/database.service';
 
-export type MemberRow = { idx: number; userCode: string; loginId: string; displayName: string; roleCode: string; memberType: 'general' | 'business' | null; email: string; statusCode: string; createdAt: Date; lastLoginAt: Date | null };
+export type MemberRow = { idx: number; userCode: string; loginId: string | null; displayName: string; roleCode: string; memberType: 'general' | 'business' | null; email: string | null; statusCode: string; createdAt: Date; lastLoginAt: Date | null };
 
 @Injectable()
 export class AdminMemberRepository {

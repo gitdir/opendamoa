@@ -74,14 +74,19 @@ export class AccountService {
     return { loginId: profile.loginId, displayName: profile.displayName, email: profile.email, memberType: profile.memberType, hasPassword: Boolean(profile.hasPassword) };
   }
 
-  async updateMemberProfile(userIdx: number, body: Record<string, unknown>) {
+  async updateMemberProfile(userIdx: number, body: Record<string, unknown>, proofToken?: string) {
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-    if (!displayName || displayName.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255) throw new BadRequestException('닉네임과 이메일을 확인해 주세요.');
-    try { await this.repository.updateMemberProfile(userIdx, displayName, email); }
+    if (!displayName || displayName.length > 100 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || email.length > 255) throw new BadRequestException('닉네임과 이메일을 확인해 주세요.');
+    const proofHash = proofToken ? this.emailVerification.requireToken(proofToken) : null;
+    try { await this.repository.updateMemberProfile(userIdx, displayName, email || null, proofHash); }
     catch (error) {
+      if (error instanceof Error && error.message === 'EMAIL_NOT_VERIFIED') throw new BadRequestException('이메일 인증을 완료해 주세요.');
+      if (error instanceof Error && error.message === 'EMAIL_REQUIRED') throw new BadRequestException('이메일을 입력해 주세요.');
+      if (error instanceof Error && error.message === 'ACCOUNT_INACTIVE') throw new UnauthorizedException();
       const mysql = error as { code?: string; sqlMessage?: string } | null;
       if (mysql?.code === 'ER_DUP_ENTRY' && mysql.sqlMessage?.includes('uq_users_email')) throw new ConflictException('이미 사용 중인 이메일입니다.');
+      if (mysql?.code === 'ER_DUP_ENTRY' && mysql.sqlMessage?.includes('uq_users_display_name')) throw new ConflictException('이미 사용 중인 닉네임입니다.');
       throw error;
     }
     return this.memberProfile(userIdx);

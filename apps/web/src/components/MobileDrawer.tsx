@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import type { NavigationItem } from '../config/publicNavigation';
 
-type Member = { displayName: string; loginId: string; memberType: 'general' | 'business' | null; roleCode: string; canManage: boolean };
+type Member = { displayName: string; loginId: string | null; memberType: 'general' | 'business' | null; roleCode: string; canManage: boolean };
 export function MobileDrawer({ navigation, open, onClose, onRegister, account, sessionError, onLogout, loggingOut, logoutError }: { navigation: NavigationItem[]; open: boolean; onClose: (restoreFocus?: boolean) => void; onRegister: (event: MouseEvent<HTMLAnchorElement>) => void; account: Member | null | undefined; sessionError: boolean; onLogout: () => void; loggingOut: boolean; logoutError: string }) {
   const [mounted, setMounted] = useState(false);
   const layerRef = useRef<HTMLDivElement>(null);

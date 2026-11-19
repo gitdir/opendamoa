@@ -6,6 +6,7 @@ import { BusinessProfileForm } from '../../../components/BusinessProfileForm';
 import { PartnerBusinessCards, type ManagedBusiness, type Registration } from '../partner/PartnerBusinessCards';
 import { PaidBusinessModal } from '../partner/PaidBusinessModal';
 import { PortfolioManagement } from './PortfolioManagement';
+import { SignupEmailVerification } from '../../../components/SignupEmailVerification';
 import './mypage.css';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -18,7 +19,7 @@ const sectionToTab: Record<Section, string> = {
   profile: 'profile', security: 'security', social: 'social', businesses: 'business',
   applications: 'partner', portfolio:'portfolio', withdrawal: 'withdraw',
 };
-type Profile = { loginId: string; displayName: string; email: string; memberType: 'general' | 'business' | null; hasPassword: boolean };
+type Profile = { loginId: string | null; displayName: string; email: string | null; memberType: 'general' | 'business' | null; hasPassword: boolean };
 type Application = { businessName: string; statusCode: string; createdAt: string };
 type PartnerApplication = { idx: number; businessName: string; statusCode: string; rejectionReason: string | null; createdAt: string };
 const menus: { key: Section; label: string; icon: string }[] = [
@@ -60,6 +61,7 @@ function MyPageContent() {
   const businessCreate = requestedSection === 'businesses' && searchParams.get('action') === 'create';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [emailVerified, setEmailVerified] = useState(false);
   const [businesses, setBusinesses] = useState<ManagedBusiness[] | null>(null);
   const canManageBusiness = profile?.memberType === 'business' || (businesses?.length ?? 0) > 0;
   const section = profile?.memberType === 'general' && (((requestedSection === 'businesses' && !businessCreate || requestedSection === 'portfolio') && !canManageBusiness && businesses !== null) || requestedSection === 'applications')
@@ -87,7 +89,7 @@ function MyPageContent() {
     let alive = true;
     void readJson<Profile>('/account/auth/profile').then(value => {
       if (!alive) return;
-      setProfile(value); setName(value.displayName); setEmail(value.email); setLoading(false);
+      setProfile(value); setName(value.displayName); setEmail(value.email ?? ''); setLoading(false);
       void Promise.allSettled([
         readJson<ManagedBusiness[]>('/partner/businesses').then(v => { if (alive) setBusinesses(v); }).catch(() => { if (alive) { setBusinesses([]); setError('관리 업체를 불러오지 못했습니다.'); } }),
         value.memberType === 'business' ? readJson<Registration[]>('/partner/registrations').then(v => { if (alive) setRegistrationRows(v); }).catch(() => { if (alive) { setRegistrationRows([]); setError('업체 신청 내역을 불러오지 못했습니다.'); } }) : Promise.resolve(),
@@ -138,8 +140,9 @@ function MyPageContent() {
   }
   async function saveProfile(event: FormEvent) {
     event.preventDefault(); if (saving || !profile) return;
+    if (email.trim().toLowerCase() !== (profile.email ?? '') && email.trim() && !emailVerified) { setError('이메일 인증을 완료해 주세요.'); return; }
     setSaving(true); setMessage(''); setError('');
-    try { const next = await writeJson<Profile>('/account/auth/profile', 'PUT', { displayName: name, email }); setProfile(next); setName(next.displayName); setEmail(next.email); window.alert('변경사항을 저장했습니다.'); }
+    try { const next = await writeJson<Profile>('/account/auth/profile', 'PUT', { displayName: name, email }); setProfile(next); setName(next.displayName); setEmail(next.email ?? ''); setEmailVerified(false); window.alert('변경사항을 저장했습니다.'); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '저장에 실패했습니다.'); }
     finally { setSaving(false); }
   }
@@ -164,10 +167,11 @@ function MyPageContent() {
           {section !== 'portfolio' && !(section === 'businesses' && (businessCreate || !activeEditingCode)) && <h2>{section === 'applications' ? '사업자회원 신청 현황' : menus.find(item => item.key === section)?.label}</h2>}
           {section === 'profile' && <><p className="mypage-card-description">기본 회원정보를 확인하고 수정할 수 있습니다.</p><form className="mypage-form" onSubmit={saveProfile}>
             <label htmlFor="mypage-member-type">회원 유형</label><input id="mypage-member-type" value={profile.memberType === 'business' ? '사업자회원' : '일반회원'} readOnly aria-readonly="true" className="mypage-readonly"/><small>가입 후 회원 유형을 변경할 수 없습니다.</small>
-            <label htmlFor="mypage-login-id">아이디</label><input id="mypage-login-id" value={profile.loginId} readOnly aria-readonly="true" className="mypage-readonly"/><small>아이디는 변경할 수 없습니다.</small>
+            <label htmlFor="mypage-login-id">아이디</label><input id="mypage-login-id" value={profile.loginId ?? '소셜 로그인 전용'} readOnly aria-readonly="true" className="mypage-readonly"/><small>아이디는 변경할 수 없습니다.</small>
             <label htmlFor="mypage-name">닉네임 <b>*</b></label><input id="mypage-name" value={name} maxLength={100} required onChange={e => setName(e.target.value)}/>
-            <label htmlFor="mypage-email">이메일 <b>*</b></label><input id="mypage-email" type="email" value={email} maxLength={255} required onChange={e => setEmail(e.target.value)}/>
-            <div className="mypage-form-actions"><button type="submit" className="mypage-primary" disabled={saving}>{saving ? '저장 중...' : '변경사항 저장'}</button><button type="button" className="mypage-secondary" disabled={saving} onClick={() => { setName(profile.displayName); setEmail(profile.email); setError(''); setMessage(''); }}>취소</button></div>
+            <SignupEmailVerification id="mypage-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="general" optional={!profile.hasPassword && profile.memberType === 'general'} />
+            <small>이메일을 변경하거나 추가할 때는 인증이 필요합니다.</small>
+            <div className="mypage-form-actions"><button type="submit" className="mypage-primary" disabled={saving}>{saving ? '저장 중...' : '변경사항 저장'}</button><button type="button" className="mypage-secondary" disabled={saving} onClick={() => { setName(profile.displayName); setEmail(profile.email ?? ''); setEmailVerified(false); setError(''); setMessage(''); }}>취소</button></div>
           </form></>}
           {section === 'security' && (profile.hasPassword ? <><p className="mypage-card-description">현재 비밀번호를 확인한 뒤 변경할 수 있습니다.</p><form className="mypage-form" onSubmit={changePassword}>
             <label htmlFor="mypage-current-password">현재 비밀번호</label><input id="mypage-current-password" type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)}/>

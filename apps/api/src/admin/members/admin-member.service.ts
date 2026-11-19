@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AdminMemberRepository } from './admin-member.repository';
 import { hashPassword, isValidNewPassword } from '../auth/password';
 
@@ -28,13 +28,19 @@ export class AdminMemberService {
     if (!displayName || displayName.length > 100 || !['active', 'suspended'].includes(String(statusCode))) throw new BadRequestException('표시 이름과 회원 상태를 확인해 주세요.');
     const member = await this.detail(idx);
     if (member.userCode === actorUserCode && statusCode !== member.statusCode) throw new BadRequestException('자신의 관리자 계정 상태는 변경할 수 없습니다.');
-    await this.repository.update(idx, displayName, String(statusCode));
+    try { await this.repository.update(idx, displayName, String(statusCode)); }
+    catch (error) {
+      const mysql = error as { code?: string; sqlMessage?: string } | null;
+      if (mysql?.code === 'ER_DUP_ENTRY' && mysql.sqlMessage?.includes('uq_users_display_name')) throw new ConflictException('이미 사용 중인 닉네임입니다.');
+      throw error;
+    }
     return this.detail(idx);
   }
 
   async changePassword(idx: number, body: Record<string, unknown>) {
     if (!body || Object.keys(body).some(key => key !== 'newPassword') || !isValidNewPassword(body.newPassword)) throw new BadRequestException('새 비밀번호는 8~20자로 입력해 주세요.');
-    await this.detail(idx);
+    const member = await this.detail(idx);
+    if (!member.loginId) throw new BadRequestException('소셜 전용 계정에는 로그인 아이디가 없어 비밀번호를 설정할 수 없습니다.');
     await this.repository.changePassword(idx, await hashPassword(body.newPassword));
     return { status: 'ok' };
   }

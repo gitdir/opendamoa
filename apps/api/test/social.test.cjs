@@ -40,17 +40,23 @@ test('가입은 필수 문서 설정과 필수 동의가 있어야 하고 마케
   const previous = { enabled: process.env.SOCIAL_SIGNUP_ENABLED, terms: process.env.TERMS_POLICY_VERSION, privacy: process.env.PRIVACY_POLICY_VERSION, published: process.env.LEGAL_DOCUMENTS_PUBLISHED };
   const token = 'a'.repeat(43);
   let created;
-  const repository = { findPending: async () => ({ provider: 'kakao' }), register: async (_hash, input) => { created = input; return { userCode: 'AbC123Def456', loginId: input.loginId, displayName: input.displayName }; } };
+  const repository = { findPending: async () => ({ provider: 'kakao' }), register: async (_hash, input, _session, _expires, proofHash) => { created = { ...input, proofHash }; return { userCode: 'AbC123Def456', loginId: null, displayName: input.displayName }; } };
   const service = new SocialService(repository, {}, { requireToken: token => token ? 'proof-hash' : (() => { throw new Error('missing proof'); })() });
   try {
     delete process.env.SOCIAL_SIGNUP_ENABLED;
     await assert.rejects(service.register(token, {}), { status: 503 });
     process.env.SOCIAL_SIGNUP_ENABLED = 'true'; process.env.TERMS_POLICY_VERSION = 'approved-test'; process.env.PRIVACY_POLICY_VERSION = 'approved-test'; process.env.LEGAL_DOCUMENTS_PUBLISHED = 'true';
-    const body = { loginId: 'member123', displayName: '회원', email: 'member@example.test', termsAccepted: true, privacyAccepted: true };
+    const body = { displayName: '회원', email: 'member@example.test', termsAccepted: true, privacyAccepted: true };
     await assert.rejects(service.register(token, { ...body, privacyAccepted: false }), { status: 400 });
     await assert.rejects(service.register(token, { ...body, email: 'invalid' }), { status: 400 });
+    await assert.rejects(service.register(token, body), /missing proof/);
     const result = await service.register(token, body, 'b'.repeat(43));
-    assert.equal(result.account.loginId, 'member123');
+    assert.equal(result.account.loginId, null);
+    assert.equal(created.proofHash, 'proof-hash');
+    const withoutEmail = await service.register(token, { displayName: '회원2', termsAccepted: true, privacyAccepted: true });
+    assert.equal(withoutEmail.account.loginId, null);
+    assert.equal(created.email, null);
+    assert.equal(created.proofHash, null);
     assert.equal(created.marketing, false);
     assert.equal('password' in created, false);
   } finally {
@@ -65,7 +71,7 @@ test('같은 대기 인증으로 중복 가입을 요청해도 두 번째 요청
   process.env.SOCIAL_SIGNUP_ENABLED = 'true'; process.env.TERMS_POLICY_VERSION = 'approved-test'; process.env.PRIVACY_POLICY_VERSION = 'approved-test'; process.env.LEGAL_DOCUMENTS_PUBLISHED = 'true';
   let pending = true;
   let created = 0;
-  const repository = { findPending: async () => pending ? { provider: 'kakao' } : null, register: async () => { created++; pending = false; return { userCode: 'AbC123Def456', loginId: 'member123', displayName: '회원' }; } };
+  const repository = { findPending: async () => pending ? { provider: 'kakao' } : null, register: async () => { created++; pending = false; return { userCode: 'AbC123Def456', loginId: null, displayName: '회원' }; } };
   const service = new SocialService(repository, {}, { requireToken: token => token ? 'proof-hash' : (() => { throw new Error('missing proof'); })() });
   const body = { loginId: 'member123', displayName: '회원', email: 'member@example.test', termsAccepted: true, privacyAccepted: true };
   try {
@@ -106,6 +112,22 @@ test('기존 비밀번호 계정의 로그인은 계속 동작한다', async () 
   const accounts = new AccountService({ findByLoginId: async () => ({ idx: 1, userCode: 'AbC123Def456', loginId: 'member123', displayName: '회원', passwordHash, roleCode: 'user', memberType: 'general', statusCode: 'active' }), createSession: async () => undefined });
   const result = await accounts.login('member123', 'member-pass-12');
   assert.equal(result.account.loginId, 'member123');
+});
+
+test('프로필 이메일 추가·변경은 인증 증명을 전달하고 비운 소셜 이메일은 허용한다', async () => {
+  const calls = [];
+  const repository = {
+    updateMemberProfile: async (...args) => { calls.push(args); },
+    memberProfile: async () => ({ loginId: null, email: null, displayName: '소셜회원', memberType: 'general', hasPassword: 0 }),
+  };
+  const service = new AccountService(repository, { requireToken: token => token === 'valid-proof' ? 'hashed-proof' : (() => { throw new Error('invalid proof'); })() });
+  await service.updateMemberProfile(7, { displayName: '소셜회원', email: '' });
+  assert.deepEqual(calls[0], [7, '소셜회원', null, null]);
+  await service.updateMemberProfile(7, { displayName: '소셜회원', email: 'VERIFIED@example.test' }, 'valid-proof');
+  assert.deepEqual(calls[1], [7, '소셜회원', 'verified@example.test', 'hashed-proof']);
+  await assert.rejects(service.updateMemberProfile(7, { displayName: '소셜회원', email: 'bad-address' }), { status: 400 });
+  const denied = new AccountService({ updateMemberProfile: async () => { throw new Error('EMAIL_NOT_VERIFIED'); } }, { requireToken: () => 'stale-proof' });
+  await assert.rejects(denied.updateMemberProfile(7, { displayName: '소셜회원', email: 'new@example.test' }), { status: 400 });
 });
 
 test('제공자 응답에서 검증된 ID만 사용하고 이메일은 추천값으로 취급한다', async () => {

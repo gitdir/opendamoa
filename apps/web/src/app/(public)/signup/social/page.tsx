@@ -9,9 +9,8 @@ import '../signup.css';
 import './social.css';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
-const loginIdPattern = /^[a-z][a-z0-9_]{3,39}$/;
 type Pending = { provider: 'kakao' | 'naver'; suggestedName: string | null; suggestedEmail: string | null };
-type LocalAccount = { loginId: string; displayName: string };
+type LocalAccount = { loginId: string | null; displayName: string };
 
 function FieldIcon({ kind = 'user' }: { kind?: 'user' | 'email' | 'lock' }) {
   const paths = {
@@ -36,9 +35,6 @@ export default function SocialSignupPage() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [loading, setLoading] = useState(true);
   const [pendingError, setPendingError] = useState('');
-  const [loginId, setLoginId] = useState('');
-  const [checkedLoginId, setCheckedLoginId] = useState('');
-  const [checkingId, setCheckingId] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
@@ -49,6 +45,7 @@ export default function SocialSignupPage() {
   const [localLoginId, setLocalLoginId] = useState('');
   const [localPassword, setLocalPassword] = useState('');
   const [localAccount, setLocalAccount] = useState<LocalAccount | null>(null);
+  const [signedInAccount, setSignedInAccount] = useState<LocalAccount | null>(null);
   const [working, setWorking] = useState(false);
   const [signupAvailable, setSignupAvailable] = useState(false);
   const [message, setMessage] = useState('');
@@ -63,7 +60,6 @@ export default function SocialSignupPage() {
         if (controller.signal.aborted) return;
         setPending(result);
         setDisplayName(result.suggestedName ?? '');
-        setEmail(result.suggestedEmail ?? '');
       })
       .catch(error => { if (controller.signal.aborted) return; if (error instanceof Error && error.message === 'expired') router.replace('/login?social=expired'); else setPendingError('간편 인증 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -72,35 +68,25 @@ export default function SocialSignupPage() {
 
   useEffect(() => { void fetch(`${api}/account/social/signup-status`, { cache:'no-store' }).then(response => response.ok ? response.json() : null).then(value => setSignupAvailable(value?.available === true)).catch(() => undefined); }, []);
 
-  async function checkLoginId() {
-    setMessage('');
-    const normalized = loginId.trim().toLowerCase();
-    if (!loginIdPattern.test(normalized)) { setMessage('아이디는 영문자로 시작하는 영문 소문자, 숫자, 밑줄 4–40자여야 합니다.'); return; }
-    setCheckingId(true);
-    try {
-      const response = await fetch(`${api}/account/auth/login-id-availability?loginId=${encodeURIComponent(normalized)}`, { cache: 'no-store' });
-      if (!response.ok) throw new Error();
-      const result = await response.json() as { available: boolean };
-      if (result.available) { setCheckedLoginId(normalized); setMessage('사용할 수 있는 아이디입니다.'); }
-      else { setCheckedLoginId(''); setMessage('이미 사용 중인 아이디입니다.'); }
-    } catch { setCheckedLoginId(''); setMessage('아이디 중복확인을 완료하지 못했습니다.'); }
-    finally { setCheckingId(false); }
-  }
+  useEffect(() => {
+    void fetch(`${api}/account/auth/me`, { credentials: 'include', cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(value => { if (value?.memberType === 'general' && value.roleCode !== 'admin') setSignedInAccount(value); })
+      .catch(() => undefined);
+  }, []);
 
   async function register(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (working || !pending) return;
     setMessage('');
-    const normalized = loginId.trim().toLowerCase();
-    if (checkedLoginId !== normalized) { setMessage('아이디 중복확인을 완료해 주세요.'); return; }
     if (!displayName.trim() || displayName.trim().length > 100) { setMessage('닉네임을 100자 이내로 입력해 주세요.'); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255) { setMessage('올바른 이메일 주소를 입력해 주세요.'); return; }
-    if (!emailVerified) { setMessage('이메일 인증을 완료해 주세요.'); return; }
+    if (email.trim() && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255)) { setMessage('올바른 이메일 주소를 입력해 주세요.'); return; }
+    if (email.trim() && !emailVerified) { setMessage('이메일 인증을 완료해 주세요.'); return; }
     if (!terms || !privacy) { setMessage('필수 약관에 동의해 주세요.'); return; }
     if (!signupAvailable) { setMessage('필수 약관 문서가 준비되지 않아 회원가입할 수 없습니다.'); return; }
     setWorking(true);
     try {
-      await post('/account/social/register', { loginId: normalized, displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing });
+      await post('/account/social/register', { displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing });
       router.replace('/partner');
     } catch (error) { setMessage(error instanceof Error ? error.message : '회원가입에 실패했습니다.'); }
     finally { setWorking(false); }
@@ -119,7 +105,7 @@ export default function SocialSignupPage() {
   }
 
   async function confirmLink() {
-    if (working || !localAccount) return;
+    if (working || !(localAccount || signedInAccount)) return;
     setWorking(true); setMessage('');
     try { await post('/account/social/link', { confirm: true }); router.replace('/partner'); }
     catch (error) { setMessage(error instanceof Error ? error.message : '계정 연결에 실패했습니다.'); }
@@ -135,18 +121,16 @@ export default function SocialSignupPage() {
     <p className={`social-signup-provider social-signup-provider-${pending.provider}`}>{providerLabel} 계정 인증 완료</p>
     {!linkMode ? <>
       <form className="member-login-form signup-form" onSubmit={register} noValidate>
-        <label htmlFor="social-signup-id">아이디 <span className="signup-required">*</span></label>
-        <div className="signup-id-row"><div className="member-login-input"><FieldIcon /><input id="social-signup-id" autoComplete="username" required value={loginId} onChange={event => { setLoginId(event.target.value); setCheckedLoginId(''); setMessage(''); }} placeholder="아이디(영문, 숫자, 밑줄, 4~40자)" /></div><button type="button" className="signup-check-button" disabled={checkingId} onClick={checkLoginId}>중복확인</button></div>
         <label htmlFor="social-signup-name">닉네임 <span className="signup-required">*</span></label>
         <div className="member-login-input"><FieldIcon /><input id="social-signup-name" required maxLength={100} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="표시할 닉네임" /></div>
-        <SignupEmailVerification id="social-signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="social" />
+        <details className="social-signup-optional-email"><summary>이메일 추가 (선택)</summary><p>이메일을 입력하면 인증 후 연락·복구용으로 저장됩니다. 나중에 마이페이지에서도 추가할 수 있습니다.</p><SignupEmailVerification id="social-signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="social" optional /></details>
         <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} onAllChange={checked => { setTerms(checked); setPrivacy(checked); setMarketing(checked); }} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); }} />
         {message && <p className="member-login-error" role="alert">{message}</p>}
         <button className="member-login-submit" type="submit" disabled={working || !signupAvailable || !terms || !privacy}>{working ? '처리 중…' : '가입 완료'}</button>
       </form>
       <div className="social-signup-link"><p>이미 오픈다모아 계정이 있으신가요?</p><button type="button" onClick={() => { setLinkMode(true); setMessage(''); }}>기존 계정에 연결하기</button></div>
     </> : <div className="social-signup-link-flow">
-      {localAccount ? <><p><strong>{localAccount.loginId}</strong> 계정에 {providerLabel} 계정을 연결합니다.</p><p>연결 후에도 기존 업체 관리 권한은 그대로 유지됩니다.</p><button className="member-login-submit" type="button" disabled={working} onClick={confirmLink}>이 계정에 연결 확인</button></> : <form className="member-login-form" onSubmit={authenticateExisting}><label htmlFor="social-link-id">기존 계정 아이디</label><div className="member-login-input"><FieldIcon /><input id="social-link-id" autoComplete="username" required value={localLoginId} onChange={event => setLocalLoginId(event.target.value)} /></div><label htmlFor="social-link-password">비밀번호</label><div className="member-login-input"><FieldIcon kind="lock" /><input id="social-link-password" type="password" autoComplete="current-password" required value={localPassword} onChange={event => setLocalPassword(event.target.value)} /></div><button className="member-login-submit" disabled={working}>기존 계정 확인</button></form>}
+      {localAccount || signedInAccount ? <><p><strong>{(localAccount || signedInAccount)?.displayName}</strong> 계정에 {providerLabel} 계정을 연결합니다.</p><p>연결 후에도 기존 업체 관리 권한은 그대로 유지됩니다.</p><button className="member-login-submit" type="button" disabled={working} onClick={confirmLink}>이 계정에 연결 확인</button></> : <form className="member-login-form" onSubmit={authenticateExisting}><label htmlFor="social-link-id">기존 계정 아이디</label><div className="member-login-input"><FieldIcon /><input id="social-link-id" autoComplete="username" required value={localLoginId} onChange={event => setLocalLoginId(event.target.value)} /></div><label htmlFor="social-link-password">비밀번호</label><div className="member-login-input"><FieldIcon kind="lock" /><input id="social-link-password" type="password" autoComplete="current-password" required value={localPassword} onChange={event => setLocalPassword(event.target.value)} /></div><button className="member-login-submit" disabled={working}>기존 계정 확인</button></form>}
       {message && <p className="member-login-error" role="alert">{message}</p>}
       <button className="social-signup-back" type="button" onClick={() => { setLinkMode(false); setMessage(''); }}>간편 회원가입으로 돌아가기</button>
     </div>}

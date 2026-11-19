@@ -4,8 +4,8 @@ import { DatabaseService } from '../database/database.service';
 import { createWithPublicCode } from '../public-code/public-code';
 import { EmailVerificationRepository } from './email-verification.repository';
 
-export type AccountRow = { idx: number; userCode: string; loginId: string; displayName: string; passwordHash: string | null; roleCode: string; memberType: 'general' | 'business' | null; statusCode: string };
-export type MemberProfileRow = { loginId: string; displayName: string; email: string; memberType: 'general' | 'business'; hasPassword: number };
+export type AccountRow = { idx: number; userCode: string; loginId: string | null; displayName: string; passwordHash: string | null; roleCode: string; memberType: 'general' | 'business' | null; statusCode: string };
+export type MemberProfileRow = { loginId: string | null; displayName: string; email: string | null; memberType: 'general' | 'business'; hasPassword: number };
 
 @Injectable()
 export class AccountRepository {
@@ -54,8 +54,14 @@ export class AccountRepository {
     return result.rows[0] ?? null;
   }
 
-  async updateMemberProfile(userIdx: number, displayName: string, email: string): Promise<void> {
-    await sql`UPDATE users SET display_name = ${displayName}, email = ${email} WHERE idx = ${userIdx} AND role_code IN ('user', 'partner') AND status_code = 'active'`.execute(this.database.db);
+  async updateMemberProfile(userIdx: number, displayName: string, email: string | null, proofHash: string | null): Promise<void> {
+    await this.database.db.transaction().execute(async trx => {
+      const current = (await sql<{ email: string | null; memberType: string; passwordHash: string | null }>`SELECT email, member_type AS memberType, password_hash AS passwordHash FROM users WHERE idx = ${userIdx} AND role_code IN ('user', 'partner') AND status_code = 'active' FOR UPDATE`.execute(trx)).rows[0];
+      if (!current) throw new Error('ACCOUNT_INACTIVE');
+      if (!email && (current.memberType !== 'general' || current.passwordHash !== null)) throw new Error('EMAIL_REQUIRED');
+      if (email !== current.email && email && (!proofHash || !await this.emailVerification.consume(trx, proofHash, email, 'general'))) throw new Error('EMAIL_NOT_VERIFIED');
+      await sql`UPDATE users SET display_name = ${displayName}, email = ${email} WHERE idx = ${userIdx}`.execute(trx);
+    });
   }
 
   async memberPasswordHash(userIdx: number): Promise<string | null> {
