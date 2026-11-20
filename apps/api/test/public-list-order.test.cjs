@@ -8,12 +8,14 @@ test('business order keeps paid/date priority and checks only the displayed firs
   const db = new Kysely({ dialect: new MysqlDialect({ pool: createPool({}) }) });
   try {
     const { sql, parameters } = publicListOrder('business', '2026-11-21').compile(db);
-    const imagePosition = sql.indexOf('REGEXP_LIKE');
+    const imagePosition = sql.indexOf('REGEXP');
     assert.ok(sql.indexOf('b.paid_until > UTC_TIMESTAMP(6)') < sql.indexOf('DATE(b.paid_until'));
     assert.ok(sql.indexOf('DATE(b.paid_until') < imagePosition);
     assert.ok(imagePosition < sql.indexOf('CRC32('));
     assert.ok(sql.indexOf('CRC32(') < sql.lastIndexOf('`b`.`idx` ASC'));
-    assert.match(sql, /COALESCE\(REGEXP_LIKE/);
+    assert.match(sql, /COALESCE\(LOWER\(/);
+    assert.match(sql, /COLLATE utf8mb4_bin\) REGEXP/);
+    assert.doesNotMatch(sql, /REGEXP_LIKE/);
     assert.match(sql, /SELECT bi\.image_url FROM business_images bi WHERE bi\.business_idx = b\.idx ORDER BY CASE WHEN bi\.image_role = 'representative' THEN 0 ELSE 1 END, bi\.display_order, bi\.idx LIMIT 1/);
     assert.equal(parameters.filter(value => value === '2026-11-21').length, 1);
     const repeated = publicListOrder('business', '2026-11-21').compile(db);

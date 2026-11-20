@@ -14,7 +14,8 @@ export function publicListOrder(kind: 'business' | 'portfolio', day: string) {
   if (kind === 'business') {
     // 공개 카드가 고르는 첫 이미지의 URL만 검사해 실제 표시 순서와 우선순위를 맞춘다.
     const firstImageUrl = sql`(SELECT bi.image_url FROM business_images bi WHERE bi.business_idx = b.idx ORDER BY CASE WHEN bi.image_role = 'representative' THEN 0 ELSE 1 END, bi.display_order, bi.idx LIMIT 1)`;
-    const hasDisplayableImage = sql`COALESCE(REGEXP_LIKE(${firstImageUrl}, ${'^/uploads/legacy/signshops/(sign|sign_portfolio)/[a-f0-9]{64}\\.[a-z0-9]+$'}, 'i') OR REGEXP_LIKE(${firstImageUrl}, ${'^/business-images/[a-f0-9]{64}\\.(jpg|png|webp)$'}, 'c'), 0)`;
+    // MariaDB와 MySQL이 공통 지원하는 REGEXP 연산자로 기존 URL별 대소문자 규칙을 유지한다.
+    const hasDisplayableImage = sql`COALESCE(LOWER(${firstImageUrl}) REGEXP ${'^/uploads/legacy/signshops/(sign|sign_portfolio)/[a-f0-9]{64}\\.[a-z0-9]+$'} OR (${firstImageUrl} COLLATE utf8mb4_bin) REGEXP ${'^/business-images/[a-f0-9]{64}\\.(jpg|png|webp)$'}, 0)`;
     return sql`${activePaid} DESC, CASE WHEN ${activePaid} THEN ${paidEndDay} END DESC, ${hasDisplayableImage} DESC, ${dailyKey} ASC, ${recordId} ASC`;
   }
   return sql`${activePaid} DESC, CASE WHEN ${activePaid} THEN ${paidEndDay} END DESC, ${dailyKey} ASC, ${recordId} ASC`;
