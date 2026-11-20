@@ -71,7 +71,8 @@ export class BusinessRepository {
     const count = await sql<{ total: number }>`SELECT COUNT(*) AS total FROM businesses b WHERE ${where}`.execute(this.database.db);
     const offset = (filters.page - 1) * filters.pageSize;
     const order=publicListOrder('business',seoulRankingDay());
-    const rows = await sql<BusinessRow>`SELECT b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, ${activePaid} AS isPaid, b.name, b.description, b.service_regions AS serviceRegions, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl, b.sns_links AS snsLinks FROM businesses b WHERE ${where} ORDER BY ${order} LIMIT ${filters.pageSize} OFFSET ${offset}`.execute(this.database.db);
+    // 카드에는 두 줄 미리보기만 전송하고 상세 조회에서는 전체 소개문을 유지한다.
+    const rows = await sql<BusinessRow>`SELECT b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, ${activePaid} AS isPaid, b.name, LEFT(TRIM(b.description), 180) AS description, b.service_regions AS serviceRegions, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl, b.sns_links AS snsLinks FROM businesses b WHERE ${where} ORDER BY ${order} LIMIT ${filters.pageSize} OFFSET ${offset}`.execute(this.database.db);
     return { rows: rows.rows, total: Number(count.rows[0]?.total ?? 0) };
   }
 

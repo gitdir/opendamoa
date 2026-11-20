@@ -16,8 +16,9 @@ export async function generateMetadata({ params }: { params: Promise<{ business_
   const { business_code: code } = await params;
   if (!/^[A-Za-z0-9]{12}$/.test(code)) return { robots: { index: false } };
   try {
-    await getPublicApi<ApiBusiness>(`/businesses/${code}`);
-    return { alternates: { canonical: `/business/${code}` } };
+    const business = await getPublicApi<ApiBusiness>(`/businesses/${code}`);
+    const summary = business.description?.replace(/\s+/g, ' ').trim().slice(0, 155);
+    return { title: `${business.name} | 업체 정보`, description: summary || `${business.name}의 서비스와 시공 지역, 포트폴리오를 확인하세요.`, alternates: { canonical: `/business/${code}` } };
   } catch {
     return { robots: { index: false } };
   }

@@ -20,7 +20,7 @@ class SitemapController {
   @Get('entries')
   entries(@Query('kind') kind: string, @Query('offset') offsetText: string, @Query('limit') limitText: string) {
     const offset = Number(offsetText), limit = Number(limitText);
-    if (!['business', 'portfolio', 'post'].includes(kind) || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 10000) throw new BadRequestException('사이트맵 조회 범위를 확인해 주세요.');
+    if (!['business', 'portfolio', 'post', 'page'].includes(kind) || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 10000) throw new BadRequestException('사이트맵 조회 범위를 확인해 주세요.');
     return this.repository.entries(kind as SitemapKind, offset, limit);
   }
 }

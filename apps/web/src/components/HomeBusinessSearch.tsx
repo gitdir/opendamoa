@@ -5,18 +5,19 @@ import { useState, type FormEvent } from 'react';
 
 type Category = { code: string; name: string };
 type Region = { code: string; name: string; displayName: string; districts: string[] };
+type InitialValues = { keyword?: string; region?: string; district?: string; categories?: string[] };
 
 function SearchIcon() { return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>; }
 function LocationIcon() { return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>; }
 function StoreIcon() { return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 10h18l-1.5-6h-15L3 10ZM5 10v10h14V10M9 20v-6h6v6"/><path d="M3 10c0 2 3 3 4.5 1 1.5 2 3.5 2 4.5 0 1.5 2 3.5 2 4.5 0 1.5 2 4.5 1 4.5-1"/></svg>; }
 function CategoryIcon() { return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>; }
 
-export function HomeBusinessSearch({ categories, regions }: { categories: Category[]; regions: Region[] }) {
+export function HomeBusinessSearch({ categories, regions, initialValues }: { categories: Category[]; regions: Region[]; initialValues?: InitialValues }) {
   const router = useRouter();
-  const [keyword, setKeyword] = useState('');
-  const [regionCode, setRegionCode] = useState('');
-  const [district, setDistrict] = useState('');
-  const [selected, setSelected] = useState<string[]>([]);
+  const [keyword, setKeyword] = useState(initialValues?.keyword ?? '');
+  const [regionCode, setRegionCode] = useState(() => regions.find(item => item.name === initialValues?.region || item.code === initialValues?.region)?.code ?? '');
+  const [district, setDistrict] = useState(initialValues?.district ?? '');
+  const [selected, setSelected] = useState<string[]>(initialValues?.categories ?? []);
   const region = regions.find(item => item.code === regionCode);
   const districts = region?.districts ?? [];
 

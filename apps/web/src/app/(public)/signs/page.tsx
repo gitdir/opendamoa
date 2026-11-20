@@ -4,8 +4,25 @@ import { SignFilterForm } from '../../../components/SignFilterForm';
 import { redirect } from 'next/navigation';
 import { getPublicApi, toBusiness, type BusinessPage } from '../../../lib/businessApi';
 import { businessListContext } from '../../../lib/businessListContext';
+import type { Metadata } from 'next';
 
 type Query = Record<string, string | string[] | undefined>;
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Query> }): Promise<Metadata> {
+  const raw = await searchParams;
+  const first = (key: string) => typeof raw[key] === 'string' ? (raw[key] as string).trim().slice(0, 100) : '';
+  const pageInput = first('page');
+  const page = /^[1-9]\d*$/.test(pageInput) && Number(pageInput) <= 100000 ? Number(pageInput) : 1;
+  const query = new URLSearchParams();
+  for (const key of ['q', 'region', 'district'] as const) if (first(key)) query.set(key, first(key));
+  for (const type of [...new Set((Array.isArray(raw.type) ? raw.type : raw.type ? [raw.type] : []).map(value => value.trim().slice(0, 60)).filter(Boolean))]) query.append('type', type);
+  if (page > 1) query.set('page', String(page));
+  const context = [first('region'), first('district'), first('q')].filter(Boolean).join(' ');
+  return {
+    title: `${context ? `${context} ` : ''}간판업체${page > 1 ? ` ${page}페이지` : ''}`,
+    description: `${context ? `${context} 조건의 ` : ''}간판 제작업체를 지역과 제작 종류별로 찾아보세요.${page > 1 ? ` ${page}페이지 업체 목록입니다.` : ''}`,
+    alternates: { canonical: `/signs${query.size ? `?${query}` : ''}` },
+  };
+}
 type FilterOptions = { regions: Array<{ code: string; name: string; displayName: string; aliases: string[]; districts: string[] }>; productionTypes: string[] };
 export default async function SignBusinessesPage({ searchParams }: { searchParams: Promise<Query> }) {
   const raw = await searchParams;

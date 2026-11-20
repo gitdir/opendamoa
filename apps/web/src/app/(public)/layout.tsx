@@ -13,7 +13,6 @@ import { PublicSiteSnippets } from '../../components/PublicSiteSnippets';
 import { TossPosConsultationModal } from '../../components/TossPosConsultationModal';
 import { ScrollToTop } from '../../components/ScrollToTop';
 import { TossPosPromoBanner } from '../../components/TossPosPromoBanner';
-import { loadTossPosConsultationSource } from '../../lib/tossPosConsultationSource';
 
 type Menu = NavigationItem;
 
@@ -40,7 +39,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PublicLayout({ children }: { children: ReactNode }) {
   const settings = await getSiteSettings();
-  const tossPosForm = await loadTossPosConsultationSource();
   let navigation: NavigationItem[];
   try { navigation = await getPublicApi<Menu[]>('/navigation'); }
   catch (error) {
@@ -50,5 +48,5 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       navigation = [...categories.filter(category => category.parentIdx === null).sort((a, b) => a.displayOrder - b.displayOrder || a.idx - b.idx).map(category => ({ label: category.name, href: categoryHref(category.code) })), ...fixedNavigation];
     } else navigation = [...fixedNavigation];
   }
-  return <><PublicSiteSnippets placement="head" snippets={settings.head} /><PublicSiteSnippets placement="body-start" snippets={settings.bodyStart} /><Suspense fallback={null}><PageViewTracker /></Suspense><TossPosPromoBanner /><Header navigation={navigation} /><SignSecondaryNav navigation={navigation} /><Container className="site-main">{children}</Container>{tossPosForm && <TossPosConsultationModal {...tossPosForm} />}<Footer settings={settings} /><ScrollToTop /><PublicSiteSnippets placement="body-end" snippets={settings.bodyEnd} /></>;
+  return <><PublicSiteSnippets placement="head" snippets={settings.head} /><PublicSiteSnippets placement="body-start" snippets={settings.bodyStart} /><Suspense fallback={null}><PageViewTracker /></Suspense><TossPosPromoBanner /><Header navigation={navigation} /><SignSecondaryNav navigation={navigation} /><Container className="site-main">{children}</Container><TossPosConsultationModal /><Footer settings={settings} /><ScrollToTop /><PublicSiteSnippets placement="body-end" snippets={settings.bodyEnd} /></>;
 }

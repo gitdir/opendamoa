@@ -7,7 +7,7 @@ function safeInline(line: string) { return line.split(/(\*\*[^*]+\*\*)/g).map((p
 async function load(slug: string) { if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) notFound(); return getPublicApi<Page>(`/navigation/pages/${slug}`).catch(() => notFound()); }
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params; const page = await load(slug);
-  return { title: page.seoTitle || page.title, description: page.seoDescription || undefined, alternates: { canonical: `/pages/${slug}` }, robots: { index: true, follow: true } };
+  return { title: page.seoTitle || page.title, description: page.seoDescription || `${page.title}의 자세한 내용을 오픈다모아에서 확인하세요.`, alternates: { canonical: `/pages/${slug}` }, robots: { index: true, follow: true } };
 }
 export default async function CmsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params; const page = await load(slug);
