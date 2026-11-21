@@ -275,8 +275,12 @@
             .odtoss-landing .benefit-strip-head{padding:16px 0 0}
             .odtoss-landing .benefit-strip-head .line-label{font-size:11px;padding:7px 12px;white-space:nowrap}
             .odtoss-landing .benefit-strip .wrap{grid-template-columns:repeat(2,1fr)}
-            .odtoss-landing .strip-item:nth-child(2){border-right:0}
-            .odtoss-landing .strip-item:nth-child(n/**/+3){border-top:1px solid rgba(255,255,255,.12)}
+            /* 모바일 2열: 헤드(첫 자식)를 제외한 혜택 4개를 2×2로 구분합니다. */
+            .odtoss-landing .benefit-strip .wrap > .strip-item{border-right:0}
+            .odtoss-landing .benefit-strip .wrap > .strip-item:nth-child(3),
+            .odtoss-landing .benefit-strip .wrap > .strip-item:nth-child(5){border-left:1px solid rgba(255,255,255,.16)}
+            .odtoss-landing .benefit-strip .wrap > .strip-item:nth-child(4),
+            .odtoss-landing .benefit-strip .wrap > .strip-item:nth-child(5){border-top:1px solid rgba(255,255,255,.12)}
             .odtoss-landing .strip-item:first-child{padding-left:20px}
             .odtoss-landing .benefit-grid,.odtoss-landing .service-layout,.odtoss-landing .qual-grid,.odtoss-landing .consult-layout{grid-template-columns:1fr}
             .odtoss-landing .consult-layout{gap:32px}
@@ -527,7 +531,7 @@
         .odtoss-landing .search-opportunity h2{margin:18px 0 15px;color:#162644;font-size:clamp(28px,3.6vw,42px);line-height:1.34;font-weight:900;letter-spacing:-.05em}
         .odtoss-landing .search-opportunity h2 em{font-style:normal;color:#e73243}
         .odtoss-landing .search-opportunity .search-place{margin:0 0 12px;font-size:19px;font-weight:750;color:#284b81}
-        .odtoss-landing .search-opportunity .search-copy{max-width:810px;margin:0 auto;color:#66758b;font-size:16px;line-height:1.95}
+        .odtoss-landing .search-opportunity .search-copy{max-width:810px;margin:0 auto;color:#66758b;font-size:16px;line-height:1.6}
         .odtoss-landing .search-opportunity .search-copy strong{color:#1b4382}
         .odtoss-landing .search-opportunity-offer{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:15px;margin-top:27px;padding:18px 20px;border-radius:17px;background:#f0f6ff;border:1px solid #dceaff}
         .odtoss-landing .search-opportunity-offer strong{font-size:17px;line-height:1.55;color:#173d79;font-weight:900}
@@ -537,7 +541,7 @@
             .odtoss-landing .search-opportunity{padding:52px 0 54px}
             .odtoss-landing .search-opportunity h2{font-size:27px}
             .odtoss-landing .search-opportunity .search-place{font-size:16px;line-height:1.7}
-            .odtoss-landing .search-opportunity .search-copy{font-size:14px;line-height:1.8}
+            .odtoss-landing .search-opportunity .search-copy{font-size:14px;line-height:1.6}
             .odtoss-landing .search-opportunity-offer{padding:17px 15px;gap:12px}
             .odtoss-landing .search-opportunity-offer strong{font-size:15px}
             .odtoss-landing .search-opportunity-offer .btn{width:100%}
