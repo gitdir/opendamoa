@@ -7,6 +7,7 @@ export async function GET(request: Request) {
   const ids = source.searchParams.getAll('wr_id');
   if (bcode.length !== 1 || table.length !== 1 || bcode[0] !== table[0] || ids.length > 1) return new Response(null, { status: 404 });
   const board = bcode[0];
+  if (board === 'store') return ids.length ? new Response(null, { status: 404 }) : Response.redirect(new URL('/', source.origin), 301);
   if (!['sign', 'pos', 'story'].includes(board)) return new Response(null, { status: 404 });
   const params = new URLSearchParams({ board });
   if (ids.length) params.set('recordId', ids[0]);
