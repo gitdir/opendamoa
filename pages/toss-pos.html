@@ -83,8 +83,13 @@
         .odtoss-landing .mini-site small{color:var(--blue);font-weight:800;font-size:9px}
         .odtoss-landing .mini-site strong{font-size:13px;display:block;line-height:1.35;color:var(--navy);margin-top:4px}
         .odtoss-landing .mini-site p{font-size:10px;color:#8592a4;margin:2px 0 0}
-        .odtoss-landing .benefit-strip{background:var(--navy);color:#fff}
-        .odtoss-landing .benefit-strip .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:0}
+        .odtoss-landing .benefit-strip{background:var(--navy);color:#fff;position:relative}
+        .odtoss-landing .benefit-strip-head{padding:18px 0 0}
+        .odtoss-landing .benefit-strip-head .line-box{position:relative;display:flex;justify-content:center;align-items:center}
+        .odtoss-landing .benefit-strip-head .line-box::before{content:"";display:block;width:100%;height:2px;background:linear-gradient(90deg, rgba(255,61,61,.18) 0%, rgba(255,83,83,.95) 18%, rgba(255,134,66,.98) 50%, rgba(255,83,83,.95) 82%, rgba(255,61,61,.18) 100%);border-radius:999px;box-shadow:0 0 18px rgba(255,92,61,.22)}
+        .odtoss-landing .benefit-strip-head .line-label{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;justify-content:center;padding:7px 16px;border-radius:999px;background:#fff;color:#1a2743;font-size:12px;font-weight:800;letter-spacing:-.02em;box-shadow:0 10px 24px rgba(7,15,30,.22)}
+        .odtoss-landing .benefit-strip-head .line-label em{font-style:normal;color:#ff4b3e;margin-right:4px}
+        .odtoss-landing .benefit-strip .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding-top:18px}
         .odtoss-landing .strip-item{display:flex;gap:11px;align-items:center;padding:23px 20px;border-right:1px solid rgba(255,255,255,.12)}
         .odtoss-landing .strip-item:first-child{padding-left:0}
         .odtoss-landing .strip-item:last-child{border-right:0}
@@ -267,6 +272,8 @@
             .odtoss-landing .device-panel img{height:300px}
             .odtoss-landing .float-benefit{right:0}
             .odtoss-landing .mini-site{left:0}
+            .odtoss-landing .benefit-strip-head{padding:16px 0 0}
+            .odtoss-landing .benefit-strip-head .line-label{font-size:11px;padding:7px 12px;white-space:nowrap}
             .odtoss-landing .benefit-strip .wrap{grid-template-columns:repeat(2,1fr)}
             .odtoss-landing .strip-item:nth-child(2){border-right:0}
             .odtoss-landing .strip-item:nth-child(n/**/+3){border-top:1px solid rgba(255,255,255,.12)}
@@ -308,6 +315,7 @@
             .odtoss-landing .mini-site{width:151px;left:-5px;bottom:-4px;padding:9px}
             .odtoss-landing .mini-site strong{font-size:11px}
             .odtoss-landing .mini-site p{font-size:9px}
+            .odtoss-landing .benefit-strip-head .line-label{font-size:10px;padding:6px 10px}
             .odtoss-landing .benefit-strip .wrap{grid-template-columns:repeat(2,minmax(0,1fr))}
             .odtoss-landing .strip-item{padding:17px 12px;gap:7px}
             .odtoss-landing .strip-item:first-child{padding-left:12px}
@@ -511,6 +519,29 @@
             .odtoss-landing .seo-website-section .seo-lead{font-size:14px;line-height:1.6}
             .odtoss-landing .seo-showcase{padding:18px;gap:24px;margin-top:24px}
         }
+
+        /* 첫 화면과 핵심 혜택 바 사이의 홈페이지 검색 접점 홍보 영역 */
+        .odtoss-landing .search-opportunity{padding:70px 0 72px;background:linear-gradient(180deg,#fff 0%,#fafcff 100%)}
+        .odtoss-landing .search-opportunity-inner{text-align:center;max-width:1000px;margin:0 auto}
+        .odtoss-landing .search-opportunity-eyebrow{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:99px;background:#fff2f2;border:1px solid #ffd7d7;color:#c52f46;font-weight:850;font-size:12px;letter-spacing:.01em}
+        .odtoss-landing .search-opportunity h2{margin:18px 0 15px;color:#162644;font-size:clamp(28px,3.6vw,42px);line-height:1.34;font-weight:900;letter-spacing:-.05em}
+        .odtoss-landing .search-opportunity h2 em{font-style:normal;color:#e73243}
+        .odtoss-landing .search-opportunity .search-place{margin:0 0 12px;font-size:19px;font-weight:750;color:#284b81}
+        .odtoss-landing .search-opportunity .search-copy{max-width:810px;margin:0 auto;color:#66758b;font-size:16px;line-height:1.95}
+        .odtoss-landing .search-opportunity .search-copy strong{color:#1b4382}
+        .odtoss-landing .search-opportunity-offer{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:15px;margin-top:27px;padding:18px 20px;border-radius:17px;background:#f0f6ff;border:1px solid #dceaff}
+        .odtoss-landing .search-opportunity-offer strong{font-size:17px;line-height:1.55;color:#173d79;font-weight:900}
+        .odtoss-landing .search-opportunity-offer .btn{min-height:44px;padding:0 17px;border-radius:11px;font-size:13px;box-shadow:none}
+        .odtoss-landing .search-opportunity-caveat{margin:14px 0 0;color:#8390a2;font-size:11px;line-height:1.65}
+        @media(max-width:600px){
+            .odtoss-landing .search-opportunity{padding:52px 0 54px}
+            .odtoss-landing .search-opportunity h2{font-size:27px}
+            .odtoss-landing .search-opportunity .search-place{font-size:16px;line-height:1.7}
+            .odtoss-landing .search-opportunity .search-copy{font-size:14px;line-height:1.8}
+            .odtoss-landing .search-opportunity-offer{padding:17px 15px;gap:12px}
+            .odtoss-landing .search-opportunity-offer strong{font-size:15px}
+            .odtoss-landing .search-opportunity-offer .btn{width:100%}
+        }
     </style>
 
     <section class="hero" id="odt-top"><div class="co-branding" role="group" aria-label="토스플레이스와 오픈다모아 안내"><div class="wrap co-branding-inner"><div class="co-branding-row"><span class="co-brand-toss"><img src="/images/toss-pos/landing-01.webp" alt="토스플레이스 toss place" decoding="async" /></span><span class="co-brand-times" aria-hidden="true">×</span><strong class="co-brand-open"><span class="co-brand-open-red">오픈</span><span>다모아</span></strong></div></div></div>
@@ -529,11 +560,24 @@
                 <div aria-hidden="true" class="mini-site"><div class="mini-dots"><i></i><i></i><i></i></div><small>cafe.ourplace.kr</small><strong>우리 가게 홈페이지</strong><p>매장소개 · 메뉴 · 위치 · 쿠폰</p></div>
             </div>
         </div></section>
-    <div class="benefit-strip"><div class="wrap">
+
+    <section class="search-opportunity" aria-labelledby="odt-search-opportunity-title">
+        <div class="wrap">
+            <div class="search-opportunity-inner">
+                <span class="search-opportunity-eyebrow">네이버 플레이스 + 포털 검색 + AI 검색</span>
+                <h2 id="odt-search-opportunity-title">경쟁 매장과의 차이,<br><em>우리 가게 홈페이지에서 시작됩니다!</em></h2>
+                <p class="search-place">네이버 플레이스에 <strong>우리 매장만의 홈페이지</strong>를 연결하세요!</p>
+                <p class="search-copy">매장 소개부터 메뉴, 사진, 영업정보까지 한곳에 담고,<br><strong>네이버·구글 등 포털 검색은 물론 AI 검색에서도 우리 매장이 발견될 기회를 넓혀보세요.</strong></p>
+                <div class="search-opportunity-offer"><strong>SEO·GEO까지 고려한 매장 홈페이지, 지금 무료로 제작하세요!</strong><a class="btn btn-main" href="#odt-consult">무료 혜택 상담 신청하기 <svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"></path></svg></a></div>
+                <p class="search-opportunity-caveat">※ 네이버 플레이스의 홈페이지 연결은 매장별 등록 조건 및 플랫폼 정책에 따릅니다. 포털 검색 노출·순위나 AI 검색 인용·추천을 보장하지 않습니다.</p>
+            </div>
+        </div>
+    </section>
+    <div class="benefit-strip"><div class="wrap"><div class="benefit-strip-head" style="grid-column:1/-1"><div class="line-box"><span class="line-label"><em>오픈다모아</em> 특별 혜택</span></div></div>
         <div class="strip-item"><svg class="icon" viewbox="0 0 24 24"><path d="m13 2-9 11h7l-1 9 10-12h-7V2Z"></path></svg><div><b>설치 확정 후 바로 제작 착수</b><span>상호·사진 등 자료 접수</span></div></div>
         <div class="strip-item"><svg class="icon" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c3 2 4.5 5.1 4.5 9s-1.5 7-4.5 9c-3-2-4.5-5.1-4.5-9S9 5 12 3Z"></path></svg><div><b>우리 가게 전용 주소</b><span>매장별 ourplace.kr 서브도메인</span></div></div>
         <div class="strip-item"><svg class="icon" viewbox="0 0 24 24"><rect height="16" rx="2" width="18" x="3" y="5"></rect><path d="M7 3v4M17 3v4M3 10h18m-13 5h3"></path></svg><div><b>총 66만 원 상당 지원</b><span>제작비 약 30만 원 + 운영비 36만 원</span></div></div>
-        <div class="strip-item"><svg class="icon" viewbox="0 0 24 24"><path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4V6Z"></path><path d="M12 6v12" stroke-dasharray="2 3"></path></svg><div><b>쿠폰·매장 관리 지원</b><span>사장님 전용 관리자 기능</span></div></div>
+        <div class="strip-item"><svg class="icon" viewbox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m15.5 15.5 5 5"></path></svg><div><b>검색 최적화 적용</b><span>홈페이지 SEO·GEO 최적화 설정</span></div></div>
     </div></div>
     <section class="section pale" id="odt-benefits"><div class="wrap">
         <div class="center"><span class="eyebrow">OPEN DAMOA EXCLUSIVE BENEFITS</span><h2 class="heading">토스 POS 설치 혜택에<br/><span class="red">매장 랜딩 홈페이지 혜택까지 더했습니다</span></h2><p class="subtitle">일반 매장은 홈페이지 운영비가 월 3만 원이지만, 오픈다모아를 통한 토스 POS 신규 설치 고객에게는 첫 12개월을 지원합니다.</p></div>
@@ -670,24 +714,24 @@
                     <div class="privacy-policy">
                         <div class="privacy-policy-item">
                             <details class="privacy-policy-details"><summary class="privacy-policy-title">개인정보 수집·이용 안내 (필수)</summary>
-                            <div class="privacy-policy-scroll" tabindex="0" role="region" aria-label="개인정보 수집 및 이용 동의 전문">
-                                <p><strong>1. 개인정보를 수집·이용하는 자</strong><br/>오픈다모아</p>
-                                <p><strong>2. 수집 항목</strong><br/>사업자등록번호, 담당자 성함, 핸드폰 번호, 매장 운영 상황, 토스 POS 가입 이력, 업종, 추가 문의에 작성한 정보, 접수 IP 주소</p>
-                                <p><strong>3. 이용 목적</strong><br/>토스 POS 신규 설치 및 오픈다모아 홈페이지 무료 혜택 상담, 신청자 확인, 설치 가능 여부 확인, 상담 결과 안내와 관련 문의 응대</p>
-                                <p><strong>4. 보유 및 이용 기간</strong><br/>상담 신청일로부터 1년 또는 동의 철회 시까지. 다만 관계 법령에 따라 보존해야 하는 정보는 해당 법령이 정한 기간 동안 별도 보관할 수 있습니다.</p>
-                                <p><strong>5. 동의 거부 권리</strong><br/>개인정보 수집·이용에 동의하지 않을 수 있으나, 필수 항목의 수집·이용에 동의하지 않으면 상담 신청이 제한됩니다.</p>
-                            </div></details>
+                                <div class="privacy-policy-scroll" tabindex="0" role="region" aria-label="개인정보 수집 및 이용 동의 전문">
+                                    <p><strong>1. 개인정보를 수집·이용하는 자</strong><br/>오픈다모아</p>
+                                    <p><strong>2. 수집 항목</strong><br/>사업자등록번호, 담당자 성함, 핸드폰 번호, 매장 운영 상황, 토스 POS 가입 이력, 업종, 추가 문의에 작성한 정보, 접수 IP 주소</p>
+                                    <p><strong>3. 이용 목적</strong><br/>토스 POS 신규 설치 및 오픈다모아 홈페이지 무료 혜택 상담, 신청자 확인, 설치 가능 여부 확인, 상담 결과 안내와 관련 문의 응대</p>
+                                    <p><strong>4. 보유 및 이용 기간</strong><br/>상담 신청일로부터 1년 또는 동의 철회 시까지. 다만 관계 법령에 따라 보존해야 하는 정보는 해당 법령이 정한 기간 동안 별도 보관할 수 있습니다.</p>
+                                    <p><strong>5. 동의 거부 권리</strong><br/>개인정보 수집·이용에 동의하지 않을 수 있으나, 필수 항목의 수집·이용에 동의하지 않으면 상담 신청이 제한됩니다.</p>
+                                </div></details>
                             <label class="checkbox-row" for="odt-understand"><input id="odt-understand" name="privacyConsent" type="checkbox" required/><span>개인정보 수집·이용 내용에 동의합니다.</span></label>
                         </div>
                         <div class="privacy-policy-item">
                             <details class="privacy-policy-details"><summary class="privacy-policy-title">개인정보 제3자 제공 안내 (필수)</summary>
-                            <div class="privacy-policy-scroll" tabindex="0" role="region" aria-label="개인정보 제3자 제공 동의 전문">
-                                <p><strong>1. 개인정보를 제공받는 자</strong><br/>아이샵케어 (토스 POS 설치 상담 제휴 대리점)</p>
-                                <p><strong>2. 제공하는 항목</strong><br/>사업자등록번호, 담당자 성함, 핸드폰 번호, 매장 운영 상황, 토스 POS 가입 이력, 업종 및 설치 상담에 필요한 추가 문의 내용</p>
-                                <p><strong>3. 제공받는 자의 이용 목적</strong><br/>토스 POS 설치 가능 여부 확인, 설치 조건·장비 구성 상담, 상담 연락 및 계약·설치 진행 안내</p>
-                                <p><strong>4. 제공받는 자의 보유 및 이용 기간</strong><br/>상담 목적 달성 시까지, 최대 1년. 단, 법령상 보존 의무가 있는 경우 그 의무 기간 동안 보관할 수 있습니다.</p>
-                                <p><strong>5. 동의 거부 권리</strong><br/>제3자 제공에 동의하지 않을 수 있으나, 동의하지 않는 경우 제휴 설치 대리점을 통한 설치 상담 신청이 제한됩니다.</p>
-                            </div></details>
+                                <div class="privacy-policy-scroll" tabindex="0" role="region" aria-label="개인정보 제3자 제공 동의 전문">
+                                    <p><strong>1. 개인정보를 제공받는 자</strong><br/>아이샵케어 (토스 POS 설치 상담 제휴 대리점)</p>
+                                    <p><strong>2. 제공하는 항목</strong><br/>사업자등록번호, 담당자 성함, 핸드폰 번호, 매장 운영 상황, 토스 POS 가입 이력, 업종 및 설치 상담에 필요한 추가 문의 내용</p>
+                                    <p><strong>3. 제공받는 자의 이용 목적</strong><br/>토스 POS 설치 가능 여부 확인, 설치 조건·장비 구성 상담, 상담 연락 및 계약·설치 진행 안내</p>
+                                    <p><strong>4. 제공받는 자의 보유 및 이용 기간</strong><br/>상담 목적 달성 시까지, 최대 1년. 단, 법령상 보존 의무가 있는 경우 그 의무 기간 동안 보관할 수 있습니다.</p>
+                                    <p><strong>5. 동의 거부 권리</strong><br/>제3자 제공에 동의하지 않을 수 있으나, 동의하지 않는 경우 제휴 설치 대리점을 통한 설치 상담 신청이 제한됩니다.</p>
+                                </div></details>
                             <label class="checkbox-row" for="odt-share"><input id="odt-share" name="thirdPartyConsent" type="checkbox" required/><span>제3자 제공 내용에 동의합니다.</span></label>
                         </div>
                     </div>
