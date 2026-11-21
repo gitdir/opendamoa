@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { CategoryBusinessList } from '../../../../components/CategoryBusinessList';
+import { BreadcrumbStructuredData } from '../../../../components/PublicStructuredData';
 import { getPublicApi, type ApiCategory } from '../../../../lib/businessApi';
 
 export async function generateMetadata({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ page?: string }> }) {
@@ -21,5 +22,5 @@ export default async function CategoryPage({ params, searchParams }: { params: P
   if (!category) notFound();
   const { page } = await searchParams;
   const number = page && /^[1-9]\d*$/.test(page) ? Math.min(Number(page), 100000) : 1;
-  return <CategoryBusinessList code={code} name={category.name} pathname={`/categories/${code}`} page={number} />;
+  return <><BreadcrumbStructuredData items={[{ name: '홈', path: '/' }, { name: category.name, path: `/categories/${code}` }]} /><CategoryBusinessList code={code} name={category.name} pathname={`/categories/${code}`} page={number} /></>;
 }

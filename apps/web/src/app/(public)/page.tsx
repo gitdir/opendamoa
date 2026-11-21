@@ -1,6 +1,7 @@
 import { BusinessSection } from '../../components/BusinessSection';
 import { HomeBusinessSearch } from '../../components/HomeBusinessSearch';
 import { RollingHero } from '../../components/RollingHero';
+import { HomeStructuredData } from '../../components/PublicStructuredData';
 import { getPublicApi, toBusiness, type ApiCategory, type BusinessPage } from '../../lib/businessApi';
 
 export const metadata = { alternates: { canonical: '/' } };
@@ -31,6 +32,7 @@ export default async function Home() {
   } catch { error = true; }
 
   return <main className="home-main">
+    <HomeStructuredData />
     <RollingHero />
     <HomeBusinessSearch categories={searchCategories} regions={regions} />
     {error ? <p className="results-empty" role="status">업체 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p> : homeSections.map(section => <BusinessSection key={section.idx} title={section.title} businesses={section.businesses} viewAllHref={section.href} />)}

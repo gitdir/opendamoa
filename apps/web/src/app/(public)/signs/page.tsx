@@ -1,6 +1,7 @@
 import { BusinessCard } from '../../../components/BusinessCard';
 import { Pagination } from '../../../components/Pagination';
 import { SignFilterForm } from '../../../components/SignFilterForm';
+import { BreadcrumbStructuredData } from '../../../components/PublicStructuredData';
 import { redirect } from 'next/navigation';
 import { getPublicApi, toBusiness, type BusinessPage } from '../../../lib/businessApi';
 import { businessListContext } from '../../../lib/businessListContext';
@@ -65,6 +66,7 @@ export default async function SignBusinessesPage({ searchParams }: { searchParam
     redirect(`/signs?${params}`);
   }
   return <main className="signs-page">
+    <BreadcrumbStructuredData items={[{ name: '홈', path: '/' }, { name: '간판업체', path: '/signs' }]} />
     <h1 className="signs-page-title">간판업체</h1>
     <p className="signs-page-intro">등록된 간판업체를 이름, 제작 종류, 지역으로 찾아보세요.</p>
     {options && <SignFilterForm keyword={keyword} initialRegion={region} initialDistrict={district} selectedTypes={types} regions={options.regions} productionTypes={options.productionTypes} />}

@@ -10,6 +10,7 @@ import { BusinessExternalLinks } from '../../../../components/BusinessExternalLi
 import { BusinessDetailList } from '../../../../components/BusinessDetailList';
 import { BusinessDetailCarousel } from '../../../../components/BusinessDetailCarousel';
 import { PortfolioThumbnailGallery, type PortfolioThumbnail } from '../../../../components/PortfolioThumbnailGallery';
+import { BreadcrumbStructuredData } from '../../../../components/PublicStructuredData';
 import { businessListContext } from '../../../../lib/businessListContext';
 import { categoryKind, getPublicApi, phoneHref, PublicApiError, safeImageUrl, type ApiBusiness, type BusinessPage } from '../../../../lib/businessApi';
 export async function generateMetadata({ params }: { params: Promise<{ business_code: string }> }): Promise<Metadata> {
@@ -36,6 +37,10 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
     return <main className="site-notice"><h1>업체 정보</h1><p role="status">업체 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p></main>;
   }
   const businessCategory = business.legacySign ? 'signs' : categoryKind(business.categories);
+  const rootCategory = business.categories.find(category => category.parentIdx === null);
+  const categoryCrumb = businessCategory === 'signs' ? { name: '간판업체', path: '/signs' }
+    : businessCategory === 'pos' ? { name: 'POS · 키오스크', path: '/pos' }
+      : rootCategory ? { name: rootCategory.name, path: `/categories/${rootCategory.code}` } : null;
   const portfolioCategory = businessCategory === 'signs' || businessCategory === 'pos' ? businessCategory : null;
   const portfolios = portfolioCategory ? await getPublicApi<PortfolioThumbnail[]>(`/portfolios/business/${code}/gallery?category=${portfolioCategory}`).catch(() => []) : [];
   const listData = await getPublicApi<BusinessPage>(listContext.apiPath).catch(() => null);
@@ -47,6 +52,7 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
   const phone = business.contact?.phone;
   const address = [business.location.address, business.location.addressDetail].filter(Boolean).join(' ');
   return <main className="business-detail">
+    {categoryCrumb && <BreadcrumbStructuredData items={[{ name: '홈', path: '/' }, categoryCrumb, { name: business.name, path: `/business/${code}` }]} />}
     <BusinessDetailTracker code={code} />
     <div className="business-detail-heading business-detail-heading-actions"><h1>{business.legacySign ? '간판집' : '업체 정보'}</h1><BusinessDetailUtility businessCode={code} businessName={business.name} listHref={businessCategory === 'pos' ? '/pos' : '/signs'} /></div>
     <article className="business-detail-card">
