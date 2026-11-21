@@ -40,22 +40,6 @@ export class SitemapRepository {
     return count;
   }
 
-  async legacyDestination(board: string, recordId?: string): Promise<string | null> {
-    if (recordId !== undefined) {
-      if (board !== 'sign' || !/^[1-9]\d{0,9}$/.test(recordId)) return null;
-      // 원본 글 번호만으로 업체를 추측하지 않고 이관 매핑과 현재 공개 조건을 함께 확인한다.
-      const row = (await sql<{ code: string }>`SELECT b.business_code AS code FROM legacy_sign_mappings m JOIN businesses b ON b.idx=m.business_idx WHERE m.source_table='gg5_write_sign' AND m.source_record_id=${recordId} AND ${PUBLIC_BUSINESS_CONDITION} LIMIT 1`.execute(this.database.db)).rows[0];
-      return row ? `/business/${row.code}` : null;
-    }
-    if (board === 'sign') return '/signs';
-    if (board === 'pos') return '/pos';
-    if (board === 'story') {
-      const row = (await sql<{ code: string }>`SELECT code FROM boards WHERE code='story' AND status_code='active' AND read_permission='public' LIMIT 1`.execute(this.database.db)).rows[0];
-      return row ? '/boards/story' : null;
-    }
-    return null;
-  }
-
   async summary() {
     const [business, portfolio, post, pages, boards, categories] = await Promise.all([
       sql<{ total: number }>`SELECT COUNT(*) AS total FROM businesses b WHERE ${PUBLIC_BUSINESS_CONDITION}`.execute(this.database.db),
