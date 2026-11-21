@@ -18,7 +18,8 @@ export class BusinessEventService {
       throw new BadRequestException('업체 통계 입력값이 올바르지 않습니다.');
     }
     if (!userAgent || botPattern.test(userAgent)) return { recorded: false };
-    if (sessionToken && /^[A-Za-z0-9_-]{43}$/.test(sessionToken) && await this.repository.isAdminSession(sessionHash(sessionToken))) return { recorded: false };
+    // 관리자 방문은 조회 통계에서 제외하되, 명시적인 전화 버튼 조작은 기록한다.
+    if (eventType !== 'phone_click' && sessionToken && /^[A-Za-z0-9_-]{43}$/.test(sessionToken) && await this.repository.isAdminSession(sessionHash(sessionToken))) return { recorded: false };
     // 원시 IP는 보관하지 않고 프로세스별 해시로 단순 요청 폭주만 제한한다.
     const bucket = createHash('sha256').update(ipSalt).update(ip ?? 'unknown').digest('hex');
     const now = Date.now();

@@ -11,7 +11,7 @@ test('business events validate codes, event sources and navigation IDs', async (
   await assert.rejects(service.record('AbCdEf123456', 'detail_view', 'bad', 'business_detail', 'Mozilla/5.0'), BadRequestException);
 });
 
-test('detail, minihome and phone events are independent; rapid clicks, admins and bots are ignored', async () => {
+test('detail, minihome and phone events are independent; rapid clicks, admin views and bots are ignored', async () => {
   const events = [];
   const service = new BusinessEventService({ record: async (...args) => { events.push(args); return true; }, isAdminSession: async () => true });
   const code = 'AbCdEf123456';
@@ -23,4 +23,15 @@ test('detail, minihome and phone events are independent; rapid clicks, admins an
   assert.deepEqual(await service.record(code, 'detail_view', randomUUID(), 'business_detail', 'Googlebot'), { recorded:false });
   assert.deepEqual(await service.record(code, 'detail_view', randomUUID(), 'business_detail', 'Mozilla/5.0', '127.0.0.1', 'A'.repeat(43)), { recorded:false });
   assert.equal(events.length, 3);
+});
+
+test('admin phone activation records once while admin page views remain excluded', async () => {
+  const events = [];
+  const service = new BusinessEventService({ record: async (...args) => { events.push(args); return true; }, isAdminSession: async () => true });
+  const code = 'CdEfGh123456';
+  const session = 'A'.repeat(43);
+  assert.deepEqual(await service.record(code, 'detail_view', randomUUID(), 'business_detail', 'Mozilla/5.0', '127.0.0.2', session), { recorded: false });
+  assert.deepEqual(await service.record(code, 'phone_click', randomUUID(), 'business_list', 'Mozilla/5.0', '127.0.0.2', session), { recorded: true });
+  assert.deepEqual(await service.record(code, 'phone_click', randomUUID(), 'business_list', 'Mozilla/5.0', '127.0.0.2', session), { recorded: false });
+  assert.equal(events.length, 1);
 });
