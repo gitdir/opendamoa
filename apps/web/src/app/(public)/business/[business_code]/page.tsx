@@ -59,7 +59,7 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
       <div className="business-detail-top">
         <BusinessDetailCarousel images={gallery} businessName={business.name} />
         <div className="business-detail-summary">
-          <div className="business-detail-business-heading">{representative && <BusinessImage url={representative} alt={business.name} className="business-detail-avatar" />}<h2>{business.name}</h2></div>
+          <div className="business-detail-business-heading">{representative && <BusinessImage url={representative} alt={business.name} className="business-detail-avatar" noImageFallback />}<h2>{business.name}</h2></div>
           <BusinessDescription description={business.description} />
           <dl className="business-detail-facts">
             <div className="business-detail-fact"><dt>시공가능지역</dt><dd>{business.serviceRegions?.length ? <div className="business-detail-chips">{business.serviceRegions.map(region => <span key={region}>{region}</span>)}</div> : <span className="business-detail-muted">등록된 시공가능지역 정보가 없습니다.</span>}</dd></div>

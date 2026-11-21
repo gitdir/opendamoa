@@ -21,7 +21,7 @@ export function BusinessDetailCarousel({ images, businessName }: { images: Galle
       onKeyDown={event => { if (event.key === 'ArrowLeft') { event.preventDefault(); move(-1); } else if (event.key === 'ArrowRight') { event.preventDefault(); move(1); } }}
       onTouchStart={event => { const touch = event.touches[0]; touchStart.current = { x: touch.clientX, y: touch.clientY }; }}
       onTouchEnd={event => { const start = touchStart.current; touchStart.current = null; if (!start) return; const touch = event.changedTouches[0]; const dx = touch.clientX - start.x; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(touch.clientY - start.y) * 1.3) move(dx < 0 ? 1 : -1); }}>
-      <BusinessImage key={image?.url ?? 'empty'} url={image?.url ?? null} alt={image?.altText || businessName} className="business-detail-image" eager />
+      <BusinessImage key={image?.url ?? 'empty'} url={image?.url ?? null} alt={image?.altText || businessName} className="business-detail-image" eager noImageFallback />
       {multiple && <><button type="button" className="business-carousel-arrow is-previous" aria-label="이전 사진" onClick={() => move(-1)}><ArrowIcon direction="left" /></button><button type="button" className="business-carousel-arrow is-next" aria-label="다음 사진" onClick={() => move(1)}><ArrowIcon direction="right" /></button></>}
     </div>
     {multiple && <div className="business-carousel-thumbnails" aria-label="업체 사진 선택">{images.map((item, index) => <button type="button" key={item.url} className={`business-carousel-thumbnail${selected === index ? ' is-active' : ''}`} aria-label={`업체 사진 ${index + 1} 보기`} aria-current={selected === index ? 'true' : undefined} onClick={() => setSelected(index)}><img src={item.url} alt="" loading="lazy" /></button>)}</div>}
