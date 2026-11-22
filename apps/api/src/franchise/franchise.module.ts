@@ -171,13 +171,16 @@ type DetailSource = BurdenTarget & {
 };
 
 const detailStatistics = sql`
+  -- 기준연도 ASCII 열과 UTF-8 문자열의 정렬 규칙을 MariaDB JSON_OBJECT에서 통일한다.
   , IF(s.reporting_year IS NULL, NULL, JSON_OBJECT(
-    'year', s.reporting_year, 'storeCount', s.frcs_cnt, 'newStores', s.new_frcs_rgs_cnt,
+    'year', CONVERT(s.reporting_year USING utf8mb4) COLLATE utf8mb4_bin,
+    'storeCount', s.frcs_cnt, 'newStores', s.new_frcs_rgs_cnt,
     'contractEndings', s.ctrt_end_cnt, 'contractCancellations', s.ctrt_cncltn_cnt, 'nameChanges', s.nm_chg_cnt,
     'averageSalesThousandWon', CAST(NULLIF(s.avrg_sls_amt, 0) AS CHAR),
     'areaSalesThousandWon', CAST(NULLIF(s.ar_unit_avrg_sls_amt, 0) AS CHAR)
   )) AS storeStats, IF(c.reporting_year IS NULL, NULL, JSON_OBJECT(
-    'year', c.reporting_year, 'franchiseFee', CAST(c.jng_bzmn_jng_amt AS CHAR),
+    'year', CONVERT(c.reporting_year USING utf8mb4) COLLATE utf8mb4_bin,
+    'franchiseFee', CAST(c.jng_bzmn_jng_amt AS CHAR),
     'educationFee', CAST(c.jng_bzmn_edu_amt AS CHAR), 'deposit', CAST(c.jng_bzmn_assrnc_amt AS CHAR),
     'otherFees', CAST(c.jng_bzmn_etc_amt AS CHAR), 'total', CAST(NULLIF(c.smtn_amt, 0) AS CHAR)
   )) AS startupCosts
