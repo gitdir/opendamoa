@@ -26,7 +26,7 @@ export class FranchiseRefreshService {
     return this.database.db.transaction().execute(async db => {
       const { rows: [brand] } = await sql<FranchiseSourceBrand>`
         SELECT reporting_year, brand_mnno, jnghdqrtrs_mnno, brand_nm, corp_nm, induty_lclas_nm, induty_mlsfc_nm
-        FROM franchise_brands WHERE idx = ${brandIdx} AND is_visible = 1 FOR SHARE
+        FROM franchise_brands WHERE idx = ${brandIdx} AND is_visible = 1 LOCK IN SHARE MODE
       `.execute(db);
       if (!brand) return null;
       const { rows: [expenseYear] } = await sql<{ year: string }>`

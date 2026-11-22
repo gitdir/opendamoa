@@ -384,7 +384,7 @@ export class FranchiseListingRepository {
       const { rows: [visible] } = await sql<{ is_visible: number }>`
         SELECT is_visible FROM franchise_brands
         WHERE BINARY brand_mnno = BINARY ${id} AND BINARY brand_nm = BINARY ${name}
-        ORDER BY reporting_year DESC, is_visible DESC, idx LIMIT 1 FOR SHARE
+        ORDER BY reporting_year DESC, is_visible DESC, idx LIMIT 1 LOCK IN SHARE MODE
       `.execute(db);
       if (!visible?.is_visible) throw new NotFoundException('브랜드를 찾을 수 없습니다.');
       const brand = await this.detailSource(code, db);
