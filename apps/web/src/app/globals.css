@@ -25,6 +25,9 @@ input:disabled,
 }
 
 :root {
+  --font-franchise-title: clamp(1.65rem, 4vw, 2.35rem);
+  --font-franchise-results: 1.15rem;
+  --font-franchise-secondary: .85rem;
   /* 헤더 글자 크기 */
   --font-header-logo: 24px;
   --font-header-nav: 15px;

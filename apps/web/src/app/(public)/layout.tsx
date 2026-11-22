@@ -4,7 +4,7 @@ import { Footer } from '../../components/Footer';
 import { Container } from '../../components/Container';
 import { PageViewTracker } from '../../components/PageViewTracker';
 import { SignSecondaryNav } from '../../components/SignSecondaryNav';
-import { fixedNavigation, categoryHref } from '../../config/publicNavigation';
+import { fixedNavigation, categoryHref, franchiseNavigation } from '../../config/publicNavigation';
 import { getPublicApi, PublicApiError, type ApiCategory } from '../../lib/businessApi';
 import type { NavigationItem } from '../../config/publicNavigation';
 import type { Metadata } from 'next';
@@ -48,5 +48,6 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       navigation = [...categories.filter(category => category.parentIdx === null).sort((a, b) => a.displayOrder - b.displayOrder || a.idx - b.idx).map(category => ({ label: category.name, href: categoryHref(category.code) })), ...fixedNavigation];
     } else navigation = [...fixedNavigation];
   }
+  if (!navigation.some(item => item.href === franchiseNavigation.href)) navigation = [...navigation, franchiseNavigation];
   return <><PublicSiteSnippets placement="head" snippets={settings.head} /><PublicSiteSnippets placement="body-start" snippets={settings.bodyStart} /><Suspense fallback={null}><PageViewTracker /></Suspense><TossPosPromoBanner /><Header navigation={navigation} /><SignSecondaryNav navigation={navigation} /><Container className="site-main">{children}</Container><TossPosConsultationModal /><Footer settings={settings} /><ScrollToTop /><PublicSiteSnippets placement="body-end" snippets={settings.bodyEnd} /></>;
 }

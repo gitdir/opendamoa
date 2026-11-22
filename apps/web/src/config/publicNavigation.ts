@@ -1,4 +1,7 @@
+export const franchiseNavigation = { label: '프랜차이즈', href: '/franchise' } as const;
+
 export const fixedNavigation = [
+  franchiseNavigation,
   { label: '홈페이지 · 랜딩 제작', href: '/websites' },
   { label: '스토리', href: '/stories' },
 ] as const;

@@ -1,0 +1,300 @@
+.franchise-page.franchise-detail {
+  --detail-accent: #c9102b;
+  --detail-surface: #f1f4f9;
+  --detail-border: #e0e5ee;
+  --detail-muted: #526078;
+  --detail-note-size: 13px;
+  padding-top: 2rem;
+}
+
+.franchise-detail .franchise-breadcrumb {
+  margin-bottom: 1rem;
+  font-size: var(--font-business-detail-meta);
+}
+
+.franchise-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.8rem;
+}
+
+.franchise-detail .franchise-detail-heading h1 {
+  min-width: 0;
+  font-size: var(--font-business-detail-title);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.franchise-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 36px;
+  padding-inline: 14px;
+  border: 1px solid #d4dce8;
+  border-radius: 8px;
+  background: #fcfdff;
+  font-size: var(--font-business-detail-meta);
+  font-weight: 750;
+}
+
+.franchise-back:hover { background: var(--detail-surface); }
+
+.franchise-detail > .franchise-section {
+  margin-top: 20px;
+  padding: 14px;
+  border-color: var(--detail-border);
+  border-radius: 14px;
+  font-size: var(--font-business-detail-body);
+}
+
+.franchise-detail > .franchise-section h2 {
+  font-size: var(--font-business-detail-section);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.franchise-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.franchise-section:not(.franchise-overview) > .franchise-section-heading {
+  margin-bottom: 12px;
+}
+
+.franchise-section:not(.franchise-overview) > .franchise-section-heading h2 {
+  position: relative;
+  padding-inline-start: 20px;
+}
+
+.franchise-section:not(.franchise-overview) > .franchise-section-heading h2::before {
+  position: absolute;
+  inset-inline-start: 5px;
+  top: 3px;
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--detail-accent);
+  content: '';
+}
+
+.franchise-detail > .franchise-section .franchise-source {
+  margin: 4px 0 12px;
+  color: var(--detail-muted);
+  font-size: var(--detail-note-size);
+  line-height: 1.3;
+}
+
+.franchise-detail > .franchise-section .franchise-section-heading .franchise-source {
+  margin: 0;
+  text-align: end;
+}
+
+.franchise-detail > .franchise-section > .franchise-source { padding-inline-start: 20px; }
+.franchise-source-tables { overflow-wrap: anywhere; }
+
+.franchise-detail .franchise-section .franchise-source a:not(:hover):not(:focus-visible) { text-decoration: none; }
+
+.franchise-detail > .franchise-overview {
+  display: grid;
+  grid-template-columns: clamp(96px, 13.2%, 146px) minmax(0, 1.5fr) minmax(0, 1.07fr);
+  align-items: start;
+  margin-top: 0;
+  padding: 15px 14px;
+}
+
+.franchise-logo-fallback {
+  display: grid;
+  min-height: 116px;
+  margin-inline-end: 14px;
+  place-items: center;
+  border-radius: 9px;
+  background: #f5f6f8;
+  color: var(--detail-muted);
+}
+
+.franchise-overview-summary, .franchise-overview-info {
+  min-width: 0;
+  min-height: 100%;
+  border-inline-start: 1px solid var(--detail-border);
+  padding-inline-start: 14px;
+}
+
+.franchise-overview-summary { padding-inline-end: 14px; }
+.franchise-detail .franchise-overview .franchise-source { margin: 5px 0 0; }
+.franchise-detail .franchise-overview-summary .franchise-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+.franchise-detail > .franchise-section .franchise-facts,
+.franchise-guide { gap: 8px; }
+.franchise-detail > .franchise-section .franchise-facts > div {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  min-height: 58px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--detail-surface);
+}
+
+.franchise-detail > .franchise-section:not(.franchise-overview) .franchise-facts > .has-icon { padding-inline-start: 66px; }
+.franchise-detail > .franchise-section .franchise-facts dt {
+  font-size: var(--font-business-detail-meta);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.franchise-detail > .franchise-section .franchise-facts dd {
+  margin: 3px 0 0;
+  line-height: 1.3;
+}
+
+.franchise-fact-icon {
+  position: absolute;
+  inset-inline-start: 20px;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  color: #3d4c62;
+}
+
+.franchise-detail .franchise-overview-summary .franchise-facts > div {
+  min-height: 74px;
+  padding: 8px 8px 8px 63px;
+  border: 1px solid var(--detail-border);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.franchise-overview-summary .franchise-fact-icon {
+  inset-inline-start: 9px;
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  background: #fcebee;
+  color: var(--detail-accent);
+}
+
+.franchise-detail .franchise-overview-summary .franchise-facts dd {
+  font-size: var(--font-business-detail-section);
+  font-weight: 700;
+  letter-spacing: -.025em;
+  line-height: 1.1;
+}
+
+.franchise-overview-info .franchise-facts { display: block; }
+.franchise-detail .franchise-overview-info .franchise-facts > div {
+  display: grid;
+  grid-template-columns: minmax(96px, .85fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 31px;
+  padding: 4px 0 4px 32px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.franchise-overview-info .franchise-facts > div:not(:last-child) { border-bottom: 1px solid #edf0f5; }
+
+.franchise-detail .franchise-overview-info .franchise-facts dd { margin: 0; }
+.franchise-overview-info .franchise-fact-icon { inset-inline-start: 2px; color: var(--detail-accent); }
+.franchise-overview-info .franchise-fact-icon svg { width: 20px; height: 20px; }
+
+.franchise-guide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+.franchise-guide > div {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-height: 79px;
+  padding: 9px 28px;
+  border-radius: 8px;
+  background: var(--detail-surface);
+  overflow-wrap: anywhere;
+}
+
+.franchise-guide dt { font-size: var(--font-business-detail-meta); font-weight: 750; line-height: 1.25; }
+.franchise-guide dd { margin: 4px 0 0; font-size: 24px; font-weight: 700; line-height: 1.15; }
+.franchise-guide > .franchise-guide-average { padding-inline-start: 88px; background: #fcebed; }
+.franchise-guide-average svg { position: absolute; inset-inline-start: 27px; top: 50%; transform: translateY(-50%); }
+.franchise-guide-average :is(svg, dd) { color: var(--detail-accent); }
+.franchise-detail > .franchise-section .franchise-missing { font-size: var(--font-business-detail-meta); font-weight: 400; color: var(--detail-muted); }
+
+.franchise-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--detail-surface);
+  color: #354359;
+  font-size: var(--font-business-detail-meta);
+}
+.franchise-empty svg { width: 23px; height: 23px; flex: none; }
+
+.franchise-detail > .franchise-statistics-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--detail-border);
+  border-radius: 12px;
+  background: #f5f7fa;
+  color: var(--detail-muted);
+  font-size: var(--font-signs-count);
+}
+
+.franchise-statistics-notice > svg { flex: none; margin-top: 2px; }
+.franchise-statistics-notice > div { min-width: 0; }
+.franchise-detail .franchise-statistics-notice .franchise-statistics-disclaimer { margin: 4px 0 0; line-height: 1.5; }
+.franchise-detail > .franchise-statistics-notice + .franchise-catalog { margin-top: 30px; }
+
+@media (max-width: 820px) {
+  .franchise-detail > .franchise-overview { grid-template-columns: 110px minmax(0, 1fr); row-gap: 12px; }
+  .franchise-overview-summary { padding-inline-end: 0; }
+  .franchise-overview-info { grid-column: 1 / -1; padding: 0; border: 0; }
+  .franchise-detail > .franchise-section:not(.franchise-overview) .franchise-facts,
+  .franchise-guide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .franchise-guide > div { padding-inline: 14px; }
+  .franchise-guide > .franchise-guide-average { padding-inline-start: 58px; }
+  .franchise-guide-average svg { width: 28px; inset-inline-start: 16px; }
+}
+
+@media (max-width: 560px) {
+  .franchise-detail > .franchise-statistics-notice { padding: 12px; }
+  .franchise-section-heading { flex-direction: column; align-items: flex-start; }
+  .franchise-detail > .franchise-section .franchise-section-heading .franchise-source { text-align: start; }
+  .franchise-section:not(.franchise-overview) > .franchise-section-heading .franchise-source { padding-inline-start: 20px; }
+  .franchise-page.franchise-detail { padding-top: 1.5rem; }
+  .franchise-detail-heading { margin-bottom: 1.25rem; }
+  .franchise-detail > .franchise-section { padding: 12px; }
+  .franchise-detail > .franchise-overview { grid-template-columns: 52px minmax(0, 1fr); }
+  .franchise-logo-fallback { min-height: 44px; margin-inline-end: 8px; }
+  .franchise-logo-fallback svg { width: 24px; height: 24px; }
+  .franchise-overview-summary { padding-inline-start: 8px; }
+  .franchise-detail .franchise-overview-summary .franchise-facts,
+  .franchise-detail > .franchise-section:not(.franchise-overview) .franchise-facts,
+  .franchise-guide { grid-template-columns: 1fr; }
+  .franchise-guide > div { min-height: 60px; }
+  .franchise-guide dd { font-size: var(--font-business-detail-section); }
+}
+

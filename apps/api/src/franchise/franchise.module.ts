@@ -1,0 +1,415 @@
+import { BadRequestException, Controller, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { sql } from 'kysely';
+import { DatabaseService } from '../database/database.service';
+import { FranchiseRefreshService } from '../cron/franchise/franchise-refresh.service';
+import { FranchiseSyncModule } from '../cron/franchise/franchise-sync.module';
+import { franchiseReportingYear } from '../cron/franchise/franchise-reporting-year';
+
+const ordering = {
+  'stores-desc': sql`store_count IS NULL, store_count DESC`,
+  'stores-asc': sql`store_count IS NULL, store_count ASC`,
+  'startup-asc': sql`brand_nm`,
+  'startup-desc': sql`brand_nm`,
+  'sales-desc': sql`average_sales IS NULL, average_sales DESC`,
+  name: sql`brand_nm ASC`,
+};
+const pageSize = 32;
+
+type CostRow = {
+  year: string; franchiseFee: string | null; educationFee: string | null;
+  deposit: string | null; otherFees: string | null; total: string | null;
+};
+type AllotmentRow = CostRow & { currencyUnit: string | null };
+const costFields = ['franchiseFee', 'educationFee', 'deposit', 'otherFees', 'total'] as const;
+
+function allotmentAmount(value: string | null, unit: string | null) {
+  if (!value || !unit || !/^\(단위\s*:\s*천원\)$/.test(unit.trim())) return null;
+  const range = value.trim().match(/^(\d+|\d{1,3}(?:,\d{3})+)(?:\s*[~～]\s*(\d+|\d{1,3}(?:,\d{3})+))?$/);
+  if (!range) return null;
+  const minimum = BigInt(range[1].replaceAll(',', '')) * 1000n;
+  const maximum = range[2] ? BigInt(range[2].replaceAll(',', '')) * 1000n : null;
+  return maximum !== null && minimum > maximum ? null : { minimum, maximum };
+}
+
+function allotmentRange(row: AllotmentRow) {
+  const amount = allotmentAmount(row.total, row.currencyUnit);
+  if (!amount || amount.maximum === null) return null;
+  const { minimum, maximum } = amount;
+  // 원 단위로 환산한 뒤 계산해 천원 단위 끝값의 차이가 홀수여도 500원을 보존한다.
+  return { minimumWon: String(minimum), midpointWon: String((minimum + maximum) / 2n), maximumWon: String(maximum) };
+}
+
+type BurdenAmount = { minimumWon: string; maximumWon: string | null };
+type BurdenKind = 'allotment' | 'startup_stats' | 'none';
+
+function startupBurden(kind: BurdenKind, row: CostRow | null, allotment: AllotmentRow & { range: NonNullable<ReturnType<typeof allotmentRange>> } | null) {
+  const details = Object.fromEntries(costFields.map(field => {
+    const original = row?.[field] ?? null;
+    let amount: BurdenAmount | null = null;
+    if (allotment) {
+      const parsed = allotmentAmount(original, allotment.currencyUnit);
+      if (parsed) amount = { minimumWon: String(parsed.minimum), maximumWon: parsed.maximum?.toString() ?? null };
+    } else if (original !== null && /^\d+$/.test(original)) {
+      amount = { minimumWon: String(BigInt(original) * 1000n), maximumWon: null };
+    }
+    return [field, { amount, original: allotment ? original : null }] as const;
+  })) as Record<(typeof costFields)[number], { amount: BurdenAmount | null; original: string | null }>;
+  return {
+    kind, year: row?.year ?? null,
+    attribution: { name: '공정거래위원회', dataset: kind === 'none' ? null : kind },
+    midpointApplicable: allotment !== null,
+    summary: {
+      primary: { label: allotment ? '부담금 중간값' : row ? '창업비용 합계' : '부담금', won: allotment?.range.midpointWon ?? details.total.amount?.minimumWon ?? null },
+      minimum: { label: '최소 부담금', won: allotment?.range.minimumWon ?? null },
+      maximum: { label: '최대 부담금', won: allotment?.range.maximumWon ?? null },
+    },
+    details,
+    originalUnit: allotment?.currencyUnit ?? null,
+  };
+}
+
+function brandCode(id: string, name: string) {
+  return Buffer.from(JSON.stringify([id, name]), 'utf8').toString('base64url');
+}
+
+function decodeBrandCode(code: string): [string, string] {
+  if (/^[A-Za-z0-9_-]{1,2048}$/.test(code)) {
+    let pair: unknown;
+    try { pair = JSON.parse(Buffer.from(code, 'base64url').toString('utf8')); } catch { /* 잘못된 공개 식별자는 404 */ }
+    if (Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && pair[0] &&
+        typeof pair[1] === 'string' && pair[1] && brandCode(pair[0], pair[1]) === code) return [pair[0], pair[1]];
+  }
+  throw new NotFoundException('브랜드를 찾을 수 없습니다.');
+}
+
+function parseQuery(query: Record<string, unknown>) {
+  function field(name: string, maximum = 100) {
+    const value = Object.hasOwn(query, name) ? query[name] : '';
+    if (typeof value !== 'string' || value.length > maximum) throw new BadRequestException('검색 조건을 확인해 주세요.');
+    return value;
+  }
+  const q = field('q').trim(), industry = field('industry'), subindustry = field('subindustry');
+  const page = field('page', 6) || '1';
+  const minStores = field('minStores', 4) || '0';
+  const sort = field('sort', 20) || 'stores-desc';
+  if (!/^[1-9]\d*$/.test(page) || !['0', '100', '200', '300', '500', '1000'].includes(minStores) ||
+      !Object.hasOwn(ordering, sort) || (subindustry && !industry)) {
+    throw new BadRequestException('검색 조건을 확인해 주세요.');
+  }
+  return { q, industry, subindustry, page: Number(page), minStores: Number(minStores), sort: sort as keyof typeof ordering };
+}
+
+// 최신 공시의 정확한 식별쌍마다 한 행만 대표로 삼고, 최신 행이 모두 숨김이면 과거 행도 되살리지 않는다.
+const brandRows = sql`
+  WITH ranked AS (
+    SELECT idx, brand_mnno, brand_nm, corp_nm, induty_lclas_nm, induty_mlsfc_nm, reporting_year, is_visible,
+      jnghdqrtrs_mnno, majr_gds_nm, jng_biz_strt_date,
+      MIN(BINARY brand_nm) OVER (source_pair) = MAX(BINARY brand_nm) OVER (source_pair) AS source_name_unique,
+      DENSE_RANK() OVER (PARTITION BY BINARY brand_mnno, BINARY brand_nm ORDER BY reporting_year DESC) AS year_rank,
+      ROW_NUMBER() OVER (PARTITION BY BINARY brand_mnno, BINARY brand_nm
+        ORDER BY reporting_year DESC, is_visible DESC, idx) AS display_rank
+    FROM franchise_brands
+    WHERE brand_mnno IS NOT NULL AND OCTET_LENGTH(brand_mnno) > 0 AND brand_nm IS NOT NULL AND OCTET_LENGTH(brand_nm) > 0
+    WINDOW source_pair AS (PARTITION BY BINARY brand_mnno, BINARY jnghdqrtrs_mnno)
+  ), candidates AS (
+    SELECT ranked.*,
+      COUNT(*) OVER (brand_pair) AS pair_count,
+      MIN(IF(is_visible = 1, BINARY corp_nm, NULL)) OVER (brand_pair)
+        = MAX(IF(is_visible = 1, BINARY corp_nm, NULL)) OVER (brand_pair) AS same_corp,
+      MIN(IF(is_visible = 1, BINARY induty_lclas_nm, NULL)) OVER (brand_pair)
+        = MAX(IF(is_visible = 1, BINARY induty_lclas_nm, NULL)) OVER (brand_pair) AS same_industry,
+      MIN(IF(is_visible = 1, BINARY induty_mlsfc_nm, NULL)) OVER (brand_pair)
+        = MAX(IF(is_visible = 1, BINARY induty_mlsfc_nm, NULL)) OVER (brand_pair) AS same_subindustry,
+      COUNT(*) OVER (PARTITION BY BINARY brand_nm, BINARY corp_nm, BINARY induty_lclas_nm,
+        BINARY induty_mlsfc_nm) AS tuple_count
+    FROM ranked WHERE year_rank = 1
+    WINDOW brand_pair AS (PARTITION BY BINARY brand_mnno, BINARY brand_nm)
+  ), visible AS (
+    SELECT idx, brand_mnno, brand_nm, reporting_year, pair_count, tuple_count,
+      IF(pair_count = 1, jnghdqrtrs_mnno, NULL) AS jnghdqrtrs_mnno,
+      IF(pair_count = 1 AND source_name_unique, 1, 0) AS expense_identity_unique,
+      IF(pair_count = 1, majr_gds_nm, NULL) AS majr_gds_nm,
+      IF(pair_count = 1, jng_biz_strt_date, NULL) AS jng_biz_strt_date,
+      IF(same_corp, corp_nm, NULL) AS corp_nm,
+      IF(same_industry, induty_lclas_nm, NULL) AS induty_lclas_nm,
+      IF(same_industry AND same_subindustry, induty_mlsfc_nm, NULL) AS induty_mlsfc_nm
+    FROM candidates WHERE display_rank = 1 AND is_visible = 1
+  )
+`;
+
+// 통계에는 관리번호가 없으므로 숨김 자료까지 모호성 판단에만 사용하고, 한 후보의 정확한 명칭 조합만 연결한다.
+// 058의 원본 바이트 식별 열과 기준연도 인덱스를 사용해 통계 테이블 두 곳을 각각 조회한다.
+function matchStatistics(alias: string, table: string, latestOnly = true) {
+  const fields = ['brand_nm', 'corp_nm', 'induty_lclas_nm', 'induty_mlsfc_nm'];
+  return sql`
+    LEFT JOIN ${sql.table(table)} AS ${sql.ref(alias)} ON
+      v.pair_count = 1 AND v.tuple_count = 1
+      AND OCTET_LENGTH(TRIM(v.corp_nm)) > 0 AND OCTET_LENGTH(TRIM(v.induty_lclas_nm)) > 0
+      AND OCTET_LENGTH(TRIM(v.induty_mlsfc_nm)) > 0
+      ${latestOnly ? sql`AND ${sql.ref(alias + '.reporting_year')} = (SELECT MAX(reporting_year) FROM ${sql.table(table)})` : sql``}
+      AND ${sql.join(fields.map(field => sql`${sql.ref(alias + '.' + field + '_identity')}
+        = CONCAT(0x01, CAST(${sql.ref('v.' + field)} AS BINARY))`), sql` AND `)}
+  `;
+}
+
+type BurdenTarget = {
+  brand_idx: string;
+  brand_mnno: string; brand_nm: string; corp_nm: string | null;
+  induty_lclas_nm: string | null; induty_mlsfc_nm: string | null;
+  jnghdqrtrs_mnno: string | null; pair_count: number | string; tuple_count: number | string;
+};
+type ListingRow = BurdenTarget & {
+  reporting_year: string;
+  store_count: number | string | null; startup_cost: number | string | null; average_sales: number | string | null;
+  store_year: string | null; startup_year: string | null; total: number | string; page: number | string;
+};
+
+type DetailSource = BurdenTarget & {
+  reporting_year: string; expense_identity_unique: number;
+  majr_gds_nm: string | null; jng_biz_strt_date: string | null;
+  storeStats?: unknown; startupCosts?: unknown;
+};
+
+const detailStatistics = sql`
+  , IF(s.reporting_year IS NULL, NULL, JSON_OBJECT(
+    'year', s.reporting_year, 'storeCount', s.frcs_cnt, 'newStores', s.new_frcs_rgs_cnt,
+    'contractEndings', s.ctrt_end_cnt, 'contractCancellations', s.ctrt_cncltn_cnt, 'nameChanges', s.nm_chg_cnt,
+    'averageSalesThousandWon', CAST(NULLIF(s.avrg_sls_amt, 0) AS CHAR),
+    'areaSalesThousandWon', CAST(NULLIF(s.ar_unit_avrg_sls_amt, 0) AS CHAR)
+  )) AS storeStats, IF(c.reporting_year IS NULL, NULL, JSON_OBJECT(
+    'year', c.reporting_year, 'franchiseFee', CAST(c.jng_bzmn_jng_amt AS CHAR),
+    'educationFee', CAST(c.jng_bzmn_edu_amt AS CHAR), 'deposit', CAST(c.jng_bzmn_assrnc_amt AS CHAR),
+    'otherFees', CAST(c.jng_bzmn_etc_amt AS CHAR), 'total', CAST(NULLIF(c.smtn_amt, 0) AS CHAR)
+  )) AS startupCosts
+`;
+
+@Injectable()
+export class FranchiseListingRepository {
+  constructor(private readonly database: DatabaseService) {}
+
+  async list(query: ReturnType<typeof parseQuery>) {
+    const { q, industry, subindustry, minStores, sort } = query;
+    const burdenSort = sort === 'startup-asc' || sort === 'startup-desc';
+    const filters = [sql`1 = 1`];
+    if (q) filters.push(sql`LOCATE(${q}, v.brand_nm) > 0`);
+    if (industry) filters.push(sql`BINARY v.induty_lclas_nm = BINARY ${industry}`);
+    if (subindustry) filters.push(sql`BINARY v.induty_mlsfc_nm = BINARY ${subindustry}`);
+    if (minStores) filters.push(sql`s.frcs_cnt >= ${minStores}`);
+    const order = sql`${ordering[sort]}, brand_nm, BINARY brand_nm, BINARY brand_mnno`;
+    const { rows } = await sql<ListingRow>`
+      ${brandRows}, filtered AS (
+        SELECT CAST(v.idx AS CHAR) AS brand_idx, v.brand_mnno, v.brand_nm, v.corp_nm, v.induty_lclas_nm, v.induty_mlsfc_nm, v.reporting_year,
+          v.jnghdqrtrs_mnno, v.pair_count, v.tuple_count,
+          CASE WHEN s.frcs_cnt >= 0 THEN s.frcs_cnt END AS store_count,
+          CASE WHEN c.smtn_amt > 0 THEN c.smtn_amt END AS startup_cost,
+          CASE WHEN s.avrg_sls_amt > 0 THEN s.avrg_sls_amt END AS average_sales,
+          s.reporting_year AS store_year, c.reporting_year AS startup_year
+        FROM visible AS v
+        ${matchStatistics('s', 'franchise_store_stats')}
+        ${matchStatistics('c', 'franchise_startup_costs')}
+        WHERE ${sql.join(filters, sql` AND `)}
+      ), numbered AS (
+        SELECT filtered.*, ROW_NUMBER() OVER (ORDER BY ${order}) AS row_no, COUNT(*) OVER () AS total
+        FROM filtered
+      ), paged AS (
+        SELECT numbered.*, LEAST(${query.page}, CEIL(total / ${pageSize})) AS page FROM numbered
+      )
+      SELECT brand_idx, brand_mnno, brand_nm, corp_nm, induty_lclas_nm, induty_mlsfc_nm, reporting_year,
+        jnghdqrtrs_mnno, pair_count, tuple_count,
+        store_count, CAST(startup_cost AS CHAR) AS startup_cost, CAST(average_sales AS CHAR) AS average_sales,
+        store_year, startup_year, total, page FROM paged
+      ${burdenSort ? sql`` : sql`WHERE row_no BETWEEN (page - 1) * ${pageSize} + 1 AND page * ${pageSize}`}
+      ORDER BY row_no
+    `.execute(this.database.db);
+    const total = Number(rows[0]?.total ?? 0);
+    const page = Number(rows[0]?.page ?? 1);
+    const burdens = await this.selectBurdens(rows, franchiseReportingYear());
+    // 금액 정렬에서만 필터 결과 전체를 비교한다. 같은 금액은 SQL의 브랜드명 순서를 유지한다.
+    const items = burdenSort ? rows.map(row => {
+      const amount = burdens.get(row.brand_idx)?.summary.primary.won;
+      return { row, amount: amount == null ? null : BigInt(amount) };
+    }).sort((a, b) => {
+      if (a.amount === b.amount) return 0;
+      if (a.amount === null) return 1;
+      if (b.amount === null) return -1;
+      return (a.amount < b.amount ? -1 : 1) * (sort === 'startup-asc' ? 1 : -1);
+    }).slice((page - 1) * pageSize, page * pageSize).map(item => item.row) : rows;
+    return {
+      items: items.map(row => ({
+        // 내부 PK 없이 정확한 원본 식별쌍을 가역 인코딩해 URL 충돌과 해시 충돌을 피한다.
+        brandCode: brandCode(row.brand_mnno, row.brand_nm),
+        brandName: row.brand_nm, corporation: row.corp_nm, industry: row.induty_lclas_nm,
+        subindustry: row.induty_mlsfc_nm, brandYear: row.reporting_year,
+        storeCount: row.store_count === null ? null : Number(row.store_count),
+        storeYear: row.store_year, startupYear: row.startup_year,
+        // 금액 원본은 천원 단위이며 문자열로 반환해 정수 정밀도를 보존한다.
+        startupCostThousandWon: row.startup_cost === null ? null : String(row.startup_cost),
+        startupBurdenWon: burdens.get(row.brand_idx)?.summary.primary.won ?? null,
+        startupBurdenYear: burdens.get(row.brand_idx)?.year ?? null,
+        averageSalesThousandWon: row.average_sales === null ? null : String(row.average_sales),
+      })),
+      pagination: { total, page, pageSize, totalPages: Math.ceil(total / pageSize) },
+    };
+  }
+
+  private async detailSource(code: string, db = this.database.db, includeStatistics = false) {
+    const [id, name] = decodeBrandCode(code);
+    const { rows: [row] } = await sql<DetailSource>`
+      ${brandRows}
+      SELECT v.*, CAST(v.idx AS CHAR) AS brand_idx ${includeStatistics ? detailStatistics : sql``} FROM visible AS v
+      ${includeStatistics ? matchStatistics('s', 'franchise_store_stats') : sql``}
+      ${includeStatistics ? matchStatistics('c', 'franchise_startup_costs') : sql``}
+      WHERE BINARY v.brand_mnno = BINARY ${id} AND BINARY v.brand_nm = BINARY ${name}
+    `.execute(db);
+    if (!row) throw new NotFoundException('브랜드를 찾을 수 없습니다.');
+    return row;
+  }
+
+  private async operatingYear(brand: DetailSource, currentYear: string) {
+    if (!brand.expense_identity_unique || !brand.jnghdqrtrs_mnno) return null;
+    const { rows: [record] } = await sql<{ year: string | null }>`
+      SELECT MAX(reporting_year) AS year FROM franchise_operating_costs
+      WHERE reporting_year <= ${currentYear} AND brand_mnno = ${brand.brand_mnno}
+        AND BINARY jnghdqrtrs_mnno = BINARY ${brand.jnghdqrtrs_mnno}
+    `.execute(this.database.db);
+    return record?.year ?? null;
+  }
+
+  async detail(code: string) {
+    const brand = await this.detailSource(code, this.database.db, true);
+    const { brand_mnno: id, brand_nm: name, reporting_year: year, jnghdqrtrs_mnno: headquartersId } = brand;
+    const db = this.database.db;
+    const currentYear = franchiseReportingYear();
+    const expensesYear = await this.operatingYear(brand, currentYear);
+    const [headquarters, operating, burdens] = await Promise.all([
+      headquartersId ? sql`
+        SELECT reporting_year AS year, jnghdqrtrs_conm_nm AS name, lctn_addr AS address,
+          lctn_daddr AS addressDetail, jnghdqrtrs_rprs_telno AS phone,
+          jnghdqrtrs_rprs_fxno AS fax, hmpg_urladr AS website
+        FROM franchise_headquarters WHERE reporting_year <= ${currentYear} AND jnghdqrtrs_mnno = ${headquartersId}
+        ORDER BY reporting_year DESC LIMIT 1
+      `.execute(db) : null,
+      expensesYear ? sql`
+        SELECT reporting_year AS year, CAST(bnd_ct_sn AS CHAR) AS serial, bnd_ct_se_nm AS category,
+          bnd_ct_give_trgt_nm AS recipient, bnd_ct_give_amt_cn AS amount, bnd_ct_give_ddln_date_cn AS deadline,
+          bnd_ct_gvbk_cnd_cn AS refundCondition, bnd_ct_gvbk_imprty_rsn_cn AS nonRefundReason
+        FROM franchise_operating_costs WHERE reporting_year = ${expensesYear} AND brand_mnno = ${id}
+          AND BINARY jnghdqrtrs_mnno = BINARY ${headquartersId} ORDER BY bnd_ct_sn
+      `.execute(db) : null,
+      this.selectBurdens([brand], currentYear),
+    ]);
+    const { allotment, ...burden } = burdens.get(brand.brand_idx) ?? {
+      allotment: null, ...startupBurden('none', null, null),
+    };
+    return {
+      brand: { code, name, year, corporation: brand.corp_nm, industry: brand.induty_lclas_nm,
+        subindustry: brand.induty_mlsfc_nm, products: brand.majr_gds_nm, startDate: brand.jng_biz_strt_date },
+      storeStats: brand.storeStats ?? null, startupCosts: brand.startupCosts ?? null,
+      headquarters: headquarters?.rows[0] ?? null,
+      operatingCosts: operating?.rows.length ? { year: expensesYear, items: operating.rows } : null,
+      allotments: allotment,
+      startupBurden: burden,
+    };
+  }
+
+  private async selectBurdens(brands: BurdenTarget[], currentYear: string) {
+    const selected = new Map<string, ReturnType<typeof startupBurden> & {
+      allotment: (AllotmentRow & { range: NonNullable<ReturnType<typeof allotmentRange>> }) | null;
+    }>();
+    if (!brands.length) return selected;
+    const targets = (rows: BurdenTarget[]) => sql`
+      JSON_TABLE(${JSON.stringify(rows.map(row => [row.brand_idx, row.brand_mnno, row.brand_nm,
+        row.jnghdqrtrs_mnno, row.corp_nm, row.induty_lclas_nm, row.induty_mlsfc_nm,
+        Number(row.pair_count), Number(row.tuple_count)]))}, '$[*]' COLUMNS (
+        idx BIGINT UNSIGNED PATH '$[0]', brand_mnno TEXT PATH '$[1]', brand_nm TEXT PATH '$[2]',
+        jnghdqrtrs_mnno TEXT PATH '$[3]', corp_nm TEXT PATH '$[4]', induty_lclas_nm TEXT PATH '$[5]',
+        induty_mlsfc_nm TEXT PATH '$[6]', pair_count INT PATH '$[7]', tuple_count INT PATH '$[8]'
+      )) AS v
+    `;
+    // 목록과 상세가 같은 식별 검증과 원본 선택을 사용하며, 목록 조회는 브랜드 개수와 무관하게 두 번 이하로 묶는다.
+    const previousYear = String(Number(currentYear) - 1);
+    const { rows: allotments } = await sql<AllotmentRow & { brand_idx: string }>`
+      SELECT CAST(v.idx AS CHAR) AS brand_idx, a.reporting_year AS year, a.jng_amt_scope_val AS franchiseFee,
+        a.edu_amt_scope_val AS educationFee, a.assrnc_amt_scope_val AS deposit, a.etc_amt_scope_val AS otherFees,
+        a.smtn_amt_scope_val AS total, a.crrncy_unit_cd_nm AS currencyUnit
+      FROM ${targets(brands)}
+      CROSS JOIN (SELECT ${currentYear} AS year UNION ALL SELECT ${previousYear}) AS years
+      STRAIGHT_JOIN franchise_brand_allotments AS a ON a.reporting_year = CONVERT(years.year USING ascii) COLLATE ascii_bin
+        AND a.brand_mnno = v.brand_mnno COLLATE utf8mb4_0900_bin AND BINARY a.brand_nm = BINARY v.brand_nm
+        AND BINARY a.jnghdqrtrs_mnno = BINARY v.jnghdqrtrs_mnno
+      ORDER BY a.reporting_year DESC
+    `.execute(this.database.db);
+    for (const { brand_idx, ...row } of allotments) {
+      if (selected.has(brand_idx)) continue;
+      const range = allotmentRange(row);
+      if (!range) continue;
+      const allotment = { ...row, range };
+      selected.set(brand_idx, { ...startupBurden('allotment', allotment, allotment), allotment });
+    }
+    const remaining = brands.filter(row => !selected.has(row.brand_idx) &&
+      Number(row.pair_count) === 1 && Number(row.tuple_count) === 1);
+    if (!remaining.length) return selected;
+    const { rows } = await sql<CostRow & { brand_idx: string; matches: number | string }>`
+      SELECT CAST(v.idx AS CHAR) AS brand_idx, c.reporting_year AS year, CAST(c.jng_bzmn_jng_amt AS CHAR) AS franchiseFee,
+        CAST(c.jng_bzmn_edu_amt AS CHAR) AS educationFee, CAST(c.jng_bzmn_assrnc_amt AS CHAR) AS deposit,
+        CAST(c.jng_bzmn_etc_amt AS CHAR) AS otherFees, CAST(c.smtn_amt AS CHAR) AS total,
+        COUNT(*) OVER (PARTITION BY v.idx, c.reporting_year) AS matches
+      FROM ${targets(remaining)}
+      ${matchStatistics('c', 'franchise_startup_costs', false)}
+      WHERE c.reporting_year IS NOT NULL
+      ORDER BY c.reporting_year DESC
+    `.execute(this.database.db);
+    for (const row of rows) {
+      if (!selected.has(row.brand_idx) && Number(row.matches) === 1 && row.total !== null && /^\d+$/.test(row.total)) {
+        selected.set(row.brand_idx, { ...startupBurden('startup_stats', row, null), allotment: null });
+      }
+    }
+    return selected;
+  }
+
+  async requestRefresh(code: string, refresh: FranchiseRefreshService) {
+    await this.database.db.transaction().execute(async db => {
+      const [id, name] = decodeBrandCode(code);
+      // 현재 공개 상태가 확인된 동안에만 갱신 작업을 기록한다.
+      const { rows: [visible] } = await sql<{ is_visible: number }>`
+        SELECT is_visible FROM franchise_brands
+        WHERE BINARY brand_mnno = BINARY ${id} AND BINARY brand_nm = BINARY ${name}
+        ORDER BY reporting_year DESC, is_visible DESC, idx LIMIT 1 FOR SHARE
+      `.execute(db);
+      if (!visible?.is_visible) throw new NotFoundException('브랜드를 찾을 수 없습니다.');
+      const brand = await this.detailSource(code, db);
+      await refresh.enqueueDetail(db, brand, Boolean(brand.expense_identity_unique && brand.jnghdqrtrs_mnno));
+    });
+  }
+
+  async industries() {
+    const { rows } = await sql<{ industry: string; subindustry: string | null }>`
+      ${brandRows}
+      SELECT DISTINCT induty_lclas_nm COLLATE utf8mb4_0900_bin AS industry,
+        induty_mlsfc_nm COLLATE utf8mb4_0900_bin AS subindustry FROM visible
+      WHERE OCTET_LENGTH(TRIM(induty_lclas_nm)) > 0 ORDER BY industry, subindustry
+    `.execute(this.database.db);
+    return rows;
+  }
+}
+
+@Controller('franchise')
+class FranchiseListingController {
+  constructor(private readonly repository: FranchiseListingRepository, private readonly refresh: FranchiseRefreshService) {}
+
+  @Get()
+  list(@Query() query: Record<string, unknown>) { return this.repository.list(parseQuery(query)); }
+
+  @Get('filters')
+  filters() { return this.repository.industries(); }
+
+  @Get(':brandCode')
+  detail(@Param('brandCode') code: string) { return this.repository.detail(code); }
+
+  @Post(':brandCode/refresh')
+  @HttpCode(204)
+  requestRefresh(@Param('brandCode') code: string) { return this.repository.requestRefresh(code, this.refresh); }
+}
+
+@Module({ imports: [FranchiseSyncModule], controllers: [FranchiseListingController], providers: [FranchiseListingRepository] })
+export class FranchiseListingModule {}
