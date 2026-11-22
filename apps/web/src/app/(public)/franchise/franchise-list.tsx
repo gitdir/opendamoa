@@ -81,11 +81,14 @@ export async function FranchiseList({ query: raw, currentCode }: { query: Franch
   if (q) query.q = q;
   if (minStores) query.minStores = minStores;
   if (sort !== 'stores-desc') query.sort = sort;
+  const params = new URLSearchParams({ ...query, page: String(page) });
+  // 업종 선택이 없으면 선택지 검증을 기다리지 않고 목록 조회를 시작한다.
+  const filtersRequest = getPublicApi<Industry[]>('/franchise/filters');
+  const listingRequest = sector ? null : getPublicApi<Listing>(`/franchise?${params}`).catch(() => undefined);
   try {
-    industries = await getPublicApi<Industry[]>('/franchise/filters');
+    industries = await filtersRequest;
     const selected = industries.find(row => sector === sectorValue(row.industry) ||
       (row.subindustry && sector === sectorValue(row.industry, row.subindustry)));
-    const params = new URLSearchParams({ ...query, page: String(page) });
     if (selected) {
       selectedSector = sector;
       query.sector = sector;
@@ -94,7 +97,7 @@ export async function FranchiseList({ query: raw, currentCode }: { query: Franch
         params.set('subindustry', selected.subindustry);
       }
     }
-    results = await getPublicApi<Listing>(`/franchise?${params}`);
+    results = await (listingRequest ?? getPublicApi<Listing>(`/franchise?${params}`));
   } catch {
     // API 장애는 실제 검색 결과가 0건인 경우와 구분한다.
   }

@@ -100,42 +100,47 @@ function parseQuery(query: Record<string, unknown>) {
 }
 
 // 최신 공시의 정확한 식별쌍마다 한 행만 대표로 삼고, 최신 행이 모두 숨김이면 과거 행도 되살리지 않는다.
-const brandRows = sql`
+function brandRows(mode: 'detail' | 'listing' | 'filters') {
+  const detail = mode === 'detail';
+  const filters = mode === 'filters';
+  return sql`
   WITH ranked AS (
-    SELECT idx, brand_mnno, brand_nm, corp_nm, induty_lclas_nm, induty_mlsfc_nm, reporting_year, is_visible,
-      jnghdqrtrs_mnno, majr_gds_nm, jng_biz_strt_date,
-      MIN(BINARY brand_nm) OVER (source_pair) = MAX(BINARY brand_nm) OVER (source_pair) AS source_name_unique,
-      DENSE_RANK() OVER (PARTITION BY BINARY brand_mnno, BINARY brand_nm ORDER BY reporting_year DESC) AS year_rank,
-      ROW_NUMBER() OVER (PARTITION BY BINARY brand_mnno, BINARY brand_nm
-        ORDER BY reporting_year DESC, is_visible DESC, idx) AS display_rank
+    SELECT idx, brand_mnno, brand_nm, induty_lclas_nm, induty_mlsfc_nm, reporting_year, is_visible,
+      ${filters ? sql`` : sql`corp_nm, jnghdqrtrs_mnno,`}
+      ${detail ? sql`majr_gds_nm, jng_biz_strt_date,
+        MIN(BINARY brand_nm) OVER (source_pair) = MAX(BINARY brand_nm) OVER (source_pair) AS source_name_unique,` : sql``}
+      FIRST_VALUE(reporting_year) OVER brand_order AS latest_year,
+      ROW_NUMBER() OVER brand_order AS display_rank
     FROM franchise_brands
     WHERE brand_mnno IS NOT NULL AND OCTET_LENGTH(brand_mnno) > 0 AND brand_nm IS NOT NULL AND OCTET_LENGTH(brand_nm) > 0
-    WINDOW source_pair AS (PARTITION BY BINARY brand_mnno, BINARY jnghdqrtrs_mnno)
+    WINDOW brand_order AS (PARTITION BY BINARY brand_mnno, BINARY brand_nm ORDER BY reporting_year DESC, is_visible DESC, idx)
+      ${detail ? sql`, source_pair AS (PARTITION BY BINARY brand_mnno, BINARY jnghdqrtrs_mnno)` : sql``}
   ), candidates AS (
     SELECT ranked.*,
-      COUNT(*) OVER (brand_pair) AS pair_count,
-      MIN(IF(is_visible = 1, BINARY corp_nm, NULL)) OVER (brand_pair)
-        = MAX(IF(is_visible = 1, BINARY corp_nm, NULL)) OVER (brand_pair) AS same_corp,
+      ${filters ? sql`` : sql`COUNT(*) OVER (brand_pair) AS pair_count,
+        MIN(IF(is_visible = 1, BINARY corp_nm, NULL)) OVER (brand_pair)
+          = MAX(IF(is_visible = 1, BINARY corp_nm, NULL)) OVER (brand_pair) AS same_corp,
+        COUNT(*) OVER (PARTITION BY BINARY brand_nm, BINARY corp_nm, BINARY induty_lclas_nm,
+          BINARY induty_mlsfc_nm) AS tuple_count,`}
       MIN(IF(is_visible = 1, BINARY induty_lclas_nm, NULL)) OVER (brand_pair)
         = MAX(IF(is_visible = 1, BINARY induty_lclas_nm, NULL)) OVER (brand_pair) AS same_industry,
       MIN(IF(is_visible = 1, BINARY induty_mlsfc_nm, NULL)) OVER (brand_pair)
-        = MAX(IF(is_visible = 1, BINARY induty_mlsfc_nm, NULL)) OVER (brand_pair) AS same_subindustry,
-      COUNT(*) OVER (PARTITION BY BINARY brand_nm, BINARY corp_nm, BINARY induty_lclas_nm,
-        BINARY induty_mlsfc_nm) AS tuple_count
-    FROM ranked WHERE year_rank = 1
+        = MAX(IF(is_visible = 1, BINARY induty_mlsfc_nm, NULL)) OVER (brand_pair) AS same_subindustry
+    FROM ranked WHERE reporting_year = latest_year
     WINDOW brand_pair AS (PARTITION BY BINARY brand_mnno, BINARY brand_nm)
   ), visible AS (
-    SELECT idx, brand_mnno, brand_nm, reporting_year, pair_count, tuple_count,
-      IF(pair_count = 1, jnghdqrtrs_mnno, NULL) AS jnghdqrtrs_mnno,
-      IF(pair_count = 1 AND source_name_unique, 1, 0) AS expense_identity_unique,
-      IF(pair_count = 1, majr_gds_nm, NULL) AS majr_gds_nm,
-      IF(pair_count = 1, jng_biz_strt_date, NULL) AS jng_biz_strt_date,
-      IF(same_corp, corp_nm, NULL) AS corp_nm,
+    SELECT ${filters ? sql`` : sql`idx, brand_mnno, brand_nm, reporting_year, pair_count, tuple_count,
+        IF(pair_count = 1, jnghdqrtrs_mnno, NULL) AS jnghdqrtrs_mnno,
+        IF(same_corp, corp_nm, NULL) AS corp_nm,`}
+      ${detail ? sql`IF(pair_count = 1 AND source_name_unique, 1, 0) AS expense_identity_unique,
+        IF(pair_count = 1, majr_gds_nm, NULL) AS majr_gds_nm,
+        IF(pair_count = 1, jng_biz_strt_date, NULL) AS jng_biz_strt_date,` : sql``}
       IF(same_industry, induty_lclas_nm, NULL) AS induty_lclas_nm,
       IF(same_industry AND same_subindustry, induty_mlsfc_nm, NULL) AS induty_mlsfc_nm
     FROM candidates WHERE display_rank = 1 AND is_visible = 1
   )
 `;
+}
 
 // 통계에는 관리번호가 없으므로 숨김 자료까지 모호성 판단에만 사용하고, 한 후보의 정확한 명칭 조합만 연결한다.
 // 058의 원본 바이트 식별 열과 기준연도 인덱스를 사용해 통계 테이블 두 곳을 각각 조회한다.
@@ -200,7 +205,7 @@ export class FranchiseListingRepository {
     if (minStores) filters.push(sql`s.frcs_cnt >= ${minStores}`);
     const order = sql`${ordering[sort]}, brand_nm, BINARY brand_nm, BINARY brand_mnno`;
     const { rows } = await sql<ListingRow>`
-      ${brandRows}, filtered AS (
+      ${brandRows('listing')}, filtered AS (
         SELECT CAST(v.idx AS CHAR) AS brand_idx, v.brand_mnno, v.brand_nm, v.corp_nm, v.induty_lclas_nm, v.induty_mlsfc_nm, v.reporting_year,
           v.jnghdqrtrs_mnno, v.pair_count, v.tuple_count,
           CASE WHEN s.frcs_cnt >= 0 THEN s.frcs_cnt END AS store_count,
@@ -226,7 +231,7 @@ export class FranchiseListingRepository {
     `.execute(this.database.db);
     const total = Number(rows[0]?.total ?? 0);
     const page = Number(rows[0]?.page ?? 1);
-    const burdens = await this.selectBurdens(rows, franchiseReportingYear());
+    const burdens = await this.selectBurdens(rows, franchiseReportingYear(), false);
     // 금액 정렬에서만 필터 결과 전체를 비교한다. 같은 금액은 SQL의 브랜드명 순서를 유지한다.
     const items = burdenSort ? rows.map(row => {
       const amount = burdens.get(row.brand_idx)?.summary.primary.won;
@@ -258,7 +263,7 @@ export class FranchiseListingRepository {
   private async detailSource(code: string, db = this.database.db, includeStatistics = false) {
     const [id, name] = decodeBrandCode(code);
     const { rows: [row] } = await sql<DetailSource>`
-      ${brandRows}
+      ${brandRows('detail')}
       SELECT v.*, CAST(v.idx AS CHAR) AS brand_idx ${includeStatistics ? detailStatistics : sql``} FROM visible AS v
       ${includeStatistics ? matchStatistics('s', 'franchise_store_stats') : sql``}
       ${includeStatistics ? matchStatistics('c', 'franchise_startup_costs') : sql``}
@@ -315,7 +320,7 @@ export class FranchiseListingRepository {
     };
   }
 
-  private async selectBurdens(brands: BurdenTarget[], currentYear: string) {
+  private async selectBurdens(brands: BurdenTarget[], currentYear: string, includeDetails = true) {
     const selected = new Map<string, ReturnType<typeof startupBurden> & {
       allotment: (AllotmentRow & { range: NonNullable<ReturnType<typeof allotmentRange>> }) | null;
     }>();
@@ -332,8 +337,9 @@ export class FranchiseListingRepository {
     // 목록과 상세가 같은 식별 검증과 원본 선택을 사용하며, 목록 조회는 브랜드 개수와 무관하게 두 번 이하로 묶는다.
     const previousYear = String(Number(currentYear) - 1);
     const { rows: allotments } = await sql<AllotmentRow & { brand_idx: string }>`
-      SELECT CAST(v.idx AS CHAR) AS brand_idx, a.reporting_year AS year, a.jng_amt_scope_val AS franchiseFee,
-        a.edu_amt_scope_val AS educationFee, a.assrnc_amt_scope_val AS deposit, a.etc_amt_scope_val AS otherFees,
+      SELECT CAST(v.idx AS CHAR) AS brand_idx, a.reporting_year AS year,
+        ${includeDetails ? sql`a.jng_amt_scope_val AS franchiseFee, a.edu_amt_scope_val AS educationFee,
+          a.assrnc_amt_scope_val AS deposit, a.etc_amt_scope_val AS otherFees,` : sql``}
         a.smtn_amt_scope_val AS total, a.crrncy_unit_cd_nm AS currencyUnit
       FROM ${targets(brands)}
       CROSS JOIN (SELECT ${currentYear} AS year UNION ALL SELECT ${previousYear}) AS years
@@ -353,9 +359,10 @@ export class FranchiseListingRepository {
       Number(row.pair_count) === 1 && Number(row.tuple_count) === 1);
     if (!remaining.length) return selected;
     const { rows } = await sql<CostRow & { brand_idx: string; matches: number | string }>`
-      SELECT CAST(v.idx AS CHAR) AS brand_idx, c.reporting_year AS year, CAST(c.jng_bzmn_jng_amt AS CHAR) AS franchiseFee,
-        CAST(c.jng_bzmn_edu_amt AS CHAR) AS educationFee, CAST(c.jng_bzmn_assrnc_amt AS CHAR) AS deposit,
-        CAST(c.jng_bzmn_etc_amt AS CHAR) AS otherFees, CAST(c.smtn_amt AS CHAR) AS total,
+      SELECT CAST(v.idx AS CHAR) AS brand_idx, c.reporting_year AS year,
+        ${includeDetails ? sql`CAST(c.jng_bzmn_jng_amt AS CHAR) AS franchiseFee, CAST(c.jng_bzmn_edu_amt AS CHAR) AS educationFee,
+          CAST(c.jng_bzmn_assrnc_amt AS CHAR) AS deposit, CAST(c.jng_bzmn_etc_amt AS CHAR) AS otherFees,` : sql``}
+        CAST(c.smtn_amt AS CHAR) AS total,
         COUNT(*) OVER (PARTITION BY v.idx, c.reporting_year) AS matches
       FROM ${targets(remaining)}
       ${matchStatistics('c', 'franchise_startup_costs', false)}
@@ -387,7 +394,7 @@ export class FranchiseListingRepository {
 
   async industries() {
     const { rows } = await sql<{ industry: string; subindustry: string | null }>`
-      ${brandRows}
+      ${brandRows('filters')}
       SELECT DISTINCT induty_lclas_nm COLLATE utf8mb4_0900_bin AS industry,
         induty_mlsfc_nm COLLATE utf8mb4_0900_bin AS subindustry FROM visible
       WHERE OCTET_LENGTH(TRIM(induty_lclas_nm)) > 0 ORDER BY industry, subindustry
