@@ -123,7 +123,7 @@
 .franchise-overview-summary, .franchise-overview-info {
   min-width: 0;
   min-height: 100%;
-  border-inline-start: 1px solid var(--detail-border);
+  /*border-inline-start: 1px solid var(--detail-border);*/
   padding-inline-start: 14px;
 }
 
