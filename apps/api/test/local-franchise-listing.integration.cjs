@@ -6,7 +6,6 @@ const { parseEnv } = require('node:util');
 const { Kysely, MysqlDialect, sql } = require('kysely');
 const { createPool } = require('mysql2');
 const { FranchiseListingRepository } = require('../dist/franchise/franchise.module.js');
-const { FranchiseRefreshService } = require('../dist/cron/franchise/franchise-refresh.service.js');
 const { FranchiseImportRepository } = require('../dist/cron/franchise/persistence/import-repository.js');
 const { FranchiseImportService } = require('../dist/cron/franchise/persistence/import-service.js');
 const { franchiseReportingYear } = require('../dist/cron/franchise/franchise-reporting-year.js');
@@ -69,21 +68,7 @@ test('franchise listing hides current hidden identities and suppresses ambiguous
       await assert.rejects(repository.detail(code('BRD_HIDDEN', '숨김')), notFound);
       await assert.rejects(repository.detail(code('BRD_TEST', '다른 이름')), notFound);
       await assert.rejects(repository.detail('invalid-code'), notFound);
-      const refresh = new FranchiseRefreshService({ db: connection });
-      await assert.rejects(repository.requestRefresh(code('BRD_HIDDEN', '숨김'), refresh), notFound);
-      await repository.requestRefresh(brandCode, refresh);
-      const pending = async () => (await sql`SELECT dataset, source_id, reporting_year, requested_at IS NOT NULL AS pending
-        FROM franchise_refresh_jobs ORDER BY dataset`.execute(connection)).rows;
-      assert.deepEqual((await pending()).map(row => [row.dataset, row.source_id, row.reporting_year]), [
-        ['headquarters', 'JNG_TEST', '2026'], ['operating-costs', 'BRD_TEST', '2026'], ['brand-allotments', 'BRD_TEST', '2026'],
-      ]);
-      await sql`UPDATE franchise_refresh_jobs SET requested_at=NULL, last_fetched_at=UTC_TIMESTAMP(6)`.execute(connection);
-      await repository.requestRefresh(brandCode, refresh);
-      assert.ok((await pending()).every(row => row.pending === 0));
-      await sql`UPDATE franchise_refresh_jobs SET last_fetched_at=UTC_TIMESTAMP(6)-INTERVAL 24 HOUR
-        WHERE dataset='brand-allotments'`.execute(connection);
-      await repository.requestRefresh(brandCode, refresh);
-      assert.deepEqual((await pending()).filter(row => row.pending).map(row => row.dataset), ['brand-allotments']);
+      assert.equal((await sql`SELECT COUNT(*) AS n FROM franchise_refresh_jobs`.execute(connection)).rows[0].n, 0);
       await sql`INSERT INTO franchise_brand_allotments
         (reporting_year, brand_mnno, jnghdqrtrs_mnno, brand_nm, jng_amt_scope_val, smtn_amt_scope_val, crrncy_unit_cd_nm)
         VALUES ('2026', 'BRD_TEST', 'JNG_TEST', '다른 이름', '2600~2900', '30000~33000', '(단위 :천원)')`.execute(connection);

@@ -6,6 +6,7 @@ const { Global, Module } = require('@nestjs/common');
 const { FranchiseCollectionModule } = require('../dist/cron/franchise/franchise-collection.module.js');
 const { FranchiseCollectorService } = require('../dist/cron/franchise/franchise-collector.service.js');
 const { mapImportRow } = require('../dist/cron/franchise/persistence/import-records.js');
+const { CollectionBudgetExhausted, PublicDataClient } = require('../dist/cron/franchise/public-data.client.js');
 
 test('proposed brand identity uses exact management number and name', () => {
   const source = { jngBizCrtraYr: '2026', brandMnno: 'BRD_TEST', brandNm: 'Brand', jnghdqrtrsMnno: 'JNG_ONE',
@@ -22,6 +23,16 @@ test('proposed brand identity uses exact management number and name', () => {
 });
 
 const key = 'fixture+public-data/key=';
+
+test('detail request budget counts retry attempts and prevents extra fetches', async t => {
+  const client = new PublicDataClient(new ConfigService({ FRANCHISE_PUBLIC_DATA_SERVICE_KEY: key }));
+  const budget = client.limitRun(1, 1000);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  await assert.rejects(client.get('fixture', {}, {}), CollectionBudgetExhausted);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(budget.used(), 1);
+  assert.equal(budget.exhausted(), true);
+});
 
 test('shared client retries 429 with backoff and holds subsequent requests in sequence', async t => {
   const { collect } = await startCollector(t);

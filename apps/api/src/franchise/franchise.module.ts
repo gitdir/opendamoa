@@ -1,8 +1,6 @@
-import { BadRequestException, Controller, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Injectable, Module, NotFoundException, Param, Query } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service';
-import { FranchiseRefreshService } from '../cron/franchise/franchise-refresh.service';
-import { FranchiseSyncModule } from '../cron/franchise/franchise-sync.module';
 import { franchiseReportingYear } from '../cron/franchise/franchise-reporting-year';
 
 const ordering = {
@@ -377,21 +375,6 @@ export class FranchiseListingRepository {
     return selected;
   }
 
-  async requestRefresh(code: string, refresh: FranchiseRefreshService) {
-    await this.database.db.transaction().execute(async db => {
-      const [id, name] = decodeBrandCode(code);
-      // 현재 공개 상태가 확인된 동안에만 갱신 작업을 기록한다.
-      const { rows: [visible] } = await sql<{ is_visible: number }>`
-        SELECT is_visible FROM franchise_brands
-        WHERE BINARY brand_mnno = BINARY ${id} AND BINARY brand_nm = BINARY ${name}
-        ORDER BY reporting_year DESC, is_visible DESC, idx LIMIT 1 LOCK IN SHARE MODE
-      `.execute(db);
-      if (!visible?.is_visible) throw new NotFoundException('브랜드를 찾을 수 없습니다.');
-      const brand = await this.detailSource(code, db);
-      await refresh.enqueueDetail(db, brand, Boolean(brand.expense_identity_unique && brand.jnghdqrtrs_mnno));
-    });
-  }
-
   async industries() {
     const { rows } = await sql<{ industry: string; subindustry: string | null }>`
       ${brandRows('filters')}
@@ -405,7 +388,7 @@ export class FranchiseListingRepository {
 
 @Controller('franchise')
 class FranchiseListingController {
-  constructor(private readonly repository: FranchiseListingRepository, private readonly refresh: FranchiseRefreshService) {}
+  constructor(private readonly repository: FranchiseListingRepository) {}
 
   @Get()
   list(@Query() query: Record<string, unknown>) { return this.repository.list(parseQuery(query)); }
@@ -416,10 +399,7 @@ class FranchiseListingController {
   @Get(':brandCode')
   detail(@Param('brandCode') code: string) { return this.repository.detail(code); }
 
-  @Post(':brandCode/refresh')
-  @HttpCode(204)
-  requestRefresh(@Param('brandCode') code: string) { return this.repository.requestRefresh(code, this.refresh); }
 }
 
-@Module({ imports: [FranchiseSyncModule], controllers: [FranchiseListingController], providers: [FranchiseListingRepository] })
+@Module({ controllers: [FranchiseListingController], providers: [FranchiseListingRepository] })
 export class FranchiseListingModule {}

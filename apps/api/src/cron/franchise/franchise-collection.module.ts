@@ -4,6 +4,6 @@ import { PublicDataClient } from './public-data.client';
 
 @Module({
   providers: [PublicDataClient, FranchiseCollectorService],
-  exports: [FranchiseCollectorService],
+  exports: [FranchiseCollectorService, PublicDataClient],
 })
 export class FranchiseCollectionModule {}

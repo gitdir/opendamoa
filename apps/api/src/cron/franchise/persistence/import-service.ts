@@ -5,6 +5,7 @@ import { franchiseEndpoints } from '../franchise-endpoints';
 import { collectImportRows, maxImportIds } from './import-pages';
 import { FranchiseImportError } from './import-records';
 import { FranchiseImportRepository, type ImportCounts, type ImportDb } from './import-repository';
+import { CollectionBudgetExhausted } from '../public-data.client';
 
 export const bulkDatasets = ['brands', 'startup-costs', 'stores'] as const;
 export type BulkDataset = typeof bulkDatasets[number];
@@ -30,11 +31,12 @@ export class FranchiseImportService {
     return result ?? { dataset, year, status: 'busy' as const, fetched: 0, inserted: 0, updated: 0, unchanged: 0 };
   }
 
-  async runDaily(dataset: BulkDataset, date: string) {
+  async runDaily(dataset: BulkDataset, date: string, monthly = false) {
     return this.repository.withLock(async db => {
       const logs = await sql<{ attempted: number }>`
         SELECT 1 AS attempted FROM franchise_sync_logs
-        WHERE dataset = ${dataset} AND schedule_date = ${date}
+        WHERE dataset = ${dataset} AND schedule_date >= ${monthly ? `${date.slice(0, 7)}-01` : date}
+          AND schedule_date <= ${date} LIMIT 1
       `.execute(db);
       if (logs.rows.length) return 'already-attempted' as const;
       // 올해 미공개 여부만 확인한다. 이전 연도 자료는 화면 조회 단계에서 계속 제공한다.
@@ -42,7 +44,7 @@ export class FranchiseImportService {
     });
   }
 
-  async runLocked(db: ImportDb, dataset: FranchiseDataset, years: string[], ids: string[], scheduleDate: string | null = null) {
+  async runLocked(db: ImportDb, dataset: FranchiseDataset, years: string[], ids: string[], scheduleDate: string | null = null, cooldownMinutes = 15) {
     let year = years[0];
     const counts: ImportCounts = { fetched: 0, inserted: 0, updated: 0, unchanged: 0 };
     const logId = await this.repository.start(db, dataset, year, ids, scheduleDate);
@@ -75,12 +77,17 @@ export class FranchiseImportService {
         ...(dataset === 'brands' ? { duplicateRows: batch.duplicateRows, conflicts: committed.conflicts } : {}),
         ...(committed.status === 'failed' ? { error: committed.summary } : {}) };
     } catch (error) {
+      if (error instanceof CollectionBudgetExhausted) {
+        // 완결되지 않은 응답은 저장하지 않고 작업을 보류해 다음 실행에서 다시 조회한다.
+        await this.repository.finish(db, logId, year, 'failed', counts, 'Cron 요청 또는 실행 시간 한도 도달');
+        throw error;
+      }
       const message = error instanceof FranchiseImportError ? error.message : error instanceof HttpException
         ? `공공데이터 요청 실패 (HTTP ${error.getStatus()})` : '가져오기 또는 DB 저장 실패';
       await db.transaction().execute(async trx => {
         if (ids.length) {
           await sql`UPDATE franchise_refresh_jobs SET requested_at = NULL,
-            retry_after_at = TIMESTAMPADD(MINUTE, 15, UTC_TIMESTAMP(6))
+            retry_after_at = TIMESTAMPADD(MINUTE, ${cooldownMinutes}, UTC_TIMESTAMP(6))
             WHERE dataset = ${dataset} AND reporting_year = ${year} AND source_id IN (${sql.join(ids)})`.execute(trx);
         }
         await this.repository.finish(trx, logId, year, 'failed', counts, message);

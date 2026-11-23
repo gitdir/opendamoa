@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { after } from 'next/server';
 import { cache, type ReactNode } from 'react';
 import { getPublicApi, phoneHref, PublicApiError, websiteHref } from '../../../../lib/businessApi';
 import { FranchiseList, FranchiseStatisticsDisclaimer, type FranchiseQuery } from '../franchise-list';
@@ -129,14 +128,6 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
     if (typeof value === 'string' && value.length <= 500 && value.trim()) listParams.set(key, value);
   }
   const listing = `/franchise${listParams.size ? `?${listParams}` : ''}`;
-  // 응답 이후 백엔드의 영속 큐에 요청만 남긴다. 공공데이터 응답은 화면과 메타데이터에 영향을 주지 않는다.
-  after(async () => {
-    try {
-      await fetch(`${process.env.API_URL ?? 'http://localhost:3001'}/franchise/${brand.code}/refresh`, {
-        method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(3000),
-      });
-    } catch { /* 다음 유효한 상세 조회에서 다시 예약할 수 있다. */ }
-  });
   const count = (value: number | null) => value === null ? null : `${formatNumber.format(value)}개`;
   const site = websiteHref(headquarters?.website);
   const safeSite = site && !new URL(site).username && !new URL(site).password ? site : null;
