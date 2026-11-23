@@ -6,7 +6,9 @@ import { ConfigService } from '@nestjs/config';
 import { setTimeout as delay } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 
-export class CollectionBudgetExhausted extends Error {}
+export class CollectionBudgetExhausted extends Error {
+  constructor(readonly reason: 'request limit' | 'time limit' | 'error' = 'request limit') { super(reason); }
+}
 
 function pageParameter(value: unknown, fallback: string, name: string, maximum: number): string {
   if (value === undefined) return fallback;
@@ -20,18 +22,21 @@ function pageParameter(value: unknown, fallback: string, name: string, maximum: 
 export class PublicDataClient {
   private queue: Promise<unknown> = Promise.resolve();
   private nextRequestAt = 0;
-  private budget?: { remaining: number; signal: AbortSignal };
+  private budget?: { limit: number; remaining: number; signal: AbortSignal };
 
   constructor(private readonly config: ConfigService) {}
 
   limitRun(requests: number, milliseconds: number) {
-    const budget = { remaining: requests, signal: AbortSignal.timeout(milliseconds) };
+    const budget = { limit: requests, remaining: requests, signal: AbortSignal.timeout(milliseconds) };
     this.budget = budget;
     return {
       exhausted: () => budget.remaining === 0 || budget.signal.aborted,
+      stopReason: () => budget.signal.aborted ? 'time limit' as const : 'request limit' as const,
       used: () => requests - budget.remaining,
     };
   }
+
+  get runRequestCount() { return this.budget ? this.budget.limit - this.budget.remaining : 0; }
 
   async get(
     path: string,
@@ -62,20 +67,21 @@ export class PublicDataClient {
   private async request(url: URL, key: string, intervalMs: number): Promise<string> {
     for (let attempt = 1; ; attempt++) {
       const budget = this.budget;
-      if (budget && (budget.remaining === 0 || budget.signal.aborted)) throw new CollectionBudgetExhausted();
+      if (budget?.signal.aborted) throw new CollectionBudgetExhausted('time limit');
+      if (budget?.remaining === 0) throw new CollectionBudgetExhausted('request limit');
       const wait = Math.ceil(this.nextRequestAt - performance.now());
       if (wait > 60_000) {
-        if (budget) throw new CollectionBudgetExhausted();
+        if (budget) throw new CollectionBudgetExhausted('error');
         throw new BadGatewayException('공공데이터 API 요청 한도 초과 (429), 재시도 대기 시간 초과');
       }
       if (wait > 0) {
         try { await delay(wait, undefined, { signal: budget?.signal }); }
         catch (error) {
-          if (budget?.signal.aborted) throw new CollectionBudgetExhausted();
+          if (budget?.signal.aborted) throw new CollectionBudgetExhausted('time limit');
           throw error;
         }
       }
-      if (budget?.signal.aborted) throw new CollectionBudgetExhausted();
+      if (budget?.signal.aborted) throw new CollectionBudgetExhausted('time limit');
       // 할당량은 페이지 수가 아니라 재시도를 포함해 실제로 보낸 요청 수로 차감한다.
       if (budget) budget.remaining--;
       this.nextRequestAt = performance.now() + intervalMs;
@@ -104,7 +110,7 @@ export class PublicDataClient {
           }
         }
       } catch (error) {
-        if (budget?.signal.aborted) throw new CollectionBudgetExhausted();
+        if (budget?.signal.aborted) throw new CollectionBudgetExhausted('time limit');
         if (error instanceof HttpException) throw error;
         // 원본 예외에는 인증키가 포함된 요청 주소가 노출될 수 있다.
         if (attempt === 3) {

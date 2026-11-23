@@ -24,14 +24,32 @@ test('proposed brand identity uses exact management number and name', () => {
 
 const key = 'fixture+public-data/key=';
 
-test('detail request budget counts retry attempts and prevents extra fetches', async t => {
-  const client = new PublicDataClient(new ConfigService({ FRANCHISE_PUBLIC_DATA_SERVICE_KEY: key }));
-  const budget = client.limitRun(1, 1000);
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
-  await assert.rejects(client.get('fixture', {}, {}), CollectionBudgetExhausted);
-  assert.equal(fetch.mock.callCount(), 1);
-  assert.equal(budget.used(), 1);
+test('detail request budget counts pages and failed attempts and prevents extra fetches', async t => {
+  const client = new PublicDataClient(new ConfigService({ FRANCHISE_PUBLIC_DATA_SERVICE_KEY: key, FRANCHISE_PUBLIC_DATA_REQUEST_DELAY_MS: '1' }));
+  const budget = client.limitRun(2, 1000);
+  const fetch = t.mock.method(globalThis, 'fetch', async url => url.searchParams.get('pageNo') === '1'
+    ? Response.json({ resultCode: '00' }) : new Response(null, { status: 503 }));
+  const [first, second, third] = await Promise.allSettled(['1', '2', '3'].map(pageNo => client.get('fixture', {}, { pageNo })));
+  assert.equal(first.status, 'fulfilled');
+  for (const result of [second, third]) {
+    assert.equal(result.status, 'rejected');
+    assert.ok(result.reason instanceof CollectionBudgetExhausted);
+    assert.equal(result.reason.reason, 'request limit');
+  }
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(budget.used(), 2);
   assert.equal(budget.exhausted(), true);
+});
+
+test('detail time budget cancels an in-flight request without retrying', async t => {
+  const client = new PublicDataClient(new ConfigService({ FRANCHISE_PUBLIC_DATA_SERVICE_KEY: key }));
+  const budget = client.limitRun(100, 25);
+  const fetch = t.mock.method(globalThis, 'fetch', async (_url, { signal }) => {
+    await require('node:timers/promises').setTimeout(1000, undefined, { signal });
+  });
+  await assert.rejects(client.get('fixture', {}, {}), { reason: 'time limit' });
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(budget.stopReason(), 'time limit');
 });
 
 test('shared client retries 429 with backoff and holds subsequent requests in sequence', async t => {

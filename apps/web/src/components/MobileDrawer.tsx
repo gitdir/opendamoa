@@ -51,7 +51,7 @@ export function MobileDrawer({ navigation, open, onClose, onRegister, account, s
           </div>
           {account.canManage && <a className="mobile-drawer-auth-link" href="/mypage?tab=business" onClick={() => onClose(false)}>내 업체 관리</a>}
           <div className="mobile-drawer-action-row">
-            {account.roleCode === 'admin' ? <a className="mobile-drawer-auth-link" href="/odadmin" onClick={() => onClose(false)}>관리자 페이지</a>
+            {account.roleCode === 'admin' ? <a className="mobile-drawer-auth-link" href="/odadmin" target="_blank" rel="noopener noreferrer" onClick={() => onClose(false)}>관리자 페이지</a>
               : <a className="mobile-drawer-auth-link" href="/mypage" onClick={() => onClose(false)}>마이페이지</a>}
             <button type="button" className="mobile-drawer-auth-link" disabled={loggingOut} onClick={onLogout}>로그아웃</button>
           </div>

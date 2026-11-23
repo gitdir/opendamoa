@@ -79,7 +79,9 @@ export class FranchiseImportService {
     } catch (error) {
       if (error instanceof CollectionBudgetExhausted) {
         // 완결되지 않은 응답은 저장하지 않고 작업을 보류해 다음 실행에서 다시 조회한다.
-        await this.repository.finish(db, logId, year, 'failed', counts, 'Cron 요청 또는 실행 시간 한도 도달');
+        const message = error.reason === 'error' ? '공공데이터 API 재시도 대기 한도 초과'
+          : error.reason === 'time limit' ? 'Cron 실행 시간 한도 도달' : 'Cron 요청 수 한도 도달';
+        await this.repository.finish(db, logId, year, 'failed', counts, message);
         throw error;
       }
       const message = error instanceof FranchiseImportError ? error.message : error instanceof HttpException

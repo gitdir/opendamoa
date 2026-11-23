@@ -111,7 +111,10 @@ async function verifyImports(db, poolDb) {
     retry_after_at > UTC_TIMESTAMP(6) AS cooling FROM franchise_refresh_jobs
     WHERE dataset='operating-costs' AND source_id=${brand}`.execute(db)).rows[0];
   assert.equal((await refresh.runBatch(cycle, 10, 1000)).empty, 2);
-  assert.equal((await refresh.runBatch(cycle, 10, 1000)).selected, 0);
+  const requestCount = requests;
+  const complete = await refresh.runBatch(cycle, 10, 1000);
+  assert.deepEqual([complete.selected, complete.remaining, complete.skipped, complete.stopReason], [0, 0, 3, 'completed']);
+  assert.equal(requests, requestCount);
   await sql`UPDATE franchise_refresh_jobs SET last_fetched_at='2026-10-31 14:59:59'
     WHERE dataset='operating-costs'`.execute(db);
   const oldFetch = (await job()).fetched;
@@ -134,7 +137,8 @@ async function verifyImports(db, poolDb) {
   await sql`UPDATE franchise_refresh_jobs SET retry_after_at=NULL WHERE dataset='operating-costs'`.execute(db);
   failPageTwo = false;
   deferPageTwo = true;
-  assert.equal((await refresh.runBatch(cycle, 10, 1000)).deferred, true);
+  const limited = await refresh.runBatch(cycle, 10, 1000);
+  assert.deepEqual([limited.deferred, limited.remaining, limited.stopReason], [true, 1, 'request limit']);
   assert.equal((await job()).fetched, beforeFailure);
   assert.deepEqual(await snapshot(), after);
   deferPageTwo = false;
@@ -149,7 +153,10 @@ async function verifyImports(db, poolDb) {
   assert.equal(franchiseDetailCycle(new Date('2026-11-04T18:59:59Z')), null);
   assert.deepEqual(franchiseDetailCycle(new Date('2026-11-04T19:00:00Z')), cycle);
   assert.deepEqual(franchiseDetailCycle(new Date('2026-11-07T14:59:59Z')), cycle);
-  assert.equal(franchiseDetailCycle(new Date('2026-11-07T19:00:00Z')), null);
+  assert.deepEqual(franchiseDetailCycle(new Date('2026-11-14T00:00:00Z')), cycle);
+  assert.equal(franchiseDetailCycle(new Date('2026-11-14T19:00:00Z')), null);
+  assert.deepEqual(franchiseDetailCycle(new Date('2027-01-05T00:00:00Z')),
+    { year: '2027', sinceUtc: '2026-12-31 15:00:00' });
   const store = { yr: '2025', brandNm: '표본 브랜드', corpNm: '표본 법인', indutyLclasNm: '외식', indutyMlsfcNm: '한식',
     frcsCnt: 1, newFrcsRgsCnt: 0, ctrtEndCnt: 0, ctrtCncltnCnt: 0, nmChgCnt: 0, avrgSlsAmt: null, arUnitAvrgSlsAmt: null };
   const startup = { yr: '2025', brandNm: '표본 브랜드', corpNm: '표본 법인', indutyLclasNm: '외식', indutyMlsfcNm: '한식',
