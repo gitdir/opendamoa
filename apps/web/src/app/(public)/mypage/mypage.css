@@ -74,6 +74,13 @@
 @media (max-width:800px) { .mypage { padding:28px 0 55px; } .mypage-layout { display:block; } .mypage-sidebar { margin-bottom:18px; padding:12px; } .mypage-member { padding:8px 5px 14px; } .mypage-menu { flex-direction:row; overflow-x:auto; gap:4px; scrollbar-width:thin; } .mypage-menu-item { width:auto; min-width:max-content; padding:0 13px; } .mypage-menu-item.has-divider { margin-top:0; } .mypage-menu-item.has-divider::before { display:none; } .mypage-card { padding:25px 22px; } }
 @media (max-width:600px) { .mypage-heading h1 { font-size:25px; } .mypage-heading p { font-size:13px; } .mypage-shortcuts { grid-template-columns:1fr; } .mypage-shortcut { min-height:0; } .mypage-shortcut p { min-height:0; } .mypage-provider,.mypage-business-list li { align-items:flex-start; flex-direction:column; } }
 .mypage-marketing-consent { margin-top:24px; padding-top:18px; border-top:1px solid #e0e7f0; }
-.mypage-marketing-consent h3 { margin:0 0 8px; font-size:16px; }
+.mypage-marketing-consent h3 { display:flex; align-items:center; gap:8px; margin:0; font-size:15px; }
+.mypage-marketing-consent h3 span { padding:1px 6px; border-radius:4px; background:#f3f5f8; color:#526078; font-size:11px; font-weight:600; }
 .mypage-marketing-consent p { margin:0 0 12px; line-height:1.6; }
-.mypage-marketing-consent button { cursor:pointer; }
+.mypage-marketing-consent h3 + p { font-size:calc(1em - 1px); }
+.mypage-form label.mypage-marketing-checkbox { display:inline-flex; align-items:center; gap:8px; margin:0 0 6px; font-size:14px; font-weight:700; }
+.mypage-marketing-checkbox input { appearance:auto; width:16px; height:16px; margin:0; padding:0; accent-color:var(--mypage-red); }
+.mypage-marketing-checkbox:has(input:disabled) { opacity:.65; }
+.mypage-marketing-consent .mypage-marketing-error { color:var(--mypage-red); }
+.mypage-marketing-consent .mypage-marketing-footer { margin-bottom:0; color:#526078; font-size:13px; }
+.mypage-marketing-footer a { text-decoration:underline; text-underline-offset:2px; }

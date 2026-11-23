@@ -40,8 +40,8 @@
 @media (max-width:760px) { .home-search-form { display:block; } .home-search-main-row { grid-template-columns:110px minmax(0,1fr); transform:none; } .home-search-input-divider { display:none; } .home-search-submit { grid-column:1 / -1; } .home-search-category-row { align-items:flex-start; flex-direction:column; gap:12px; margin-top:16px; padding-top:16px; } }
 @media (max-width:480px) { .home-search-panel { padding:18px 16px; } .home-search-main-row { grid-template-columns:1fr 1fr; } .home-search-main-row > .home-search-label,.home-search-keyword { grid-column:1 / -1; } .home-search-main-row > .home-search-label { margin-top:4px; } .home-search-category-options { column-gap:16px; } }
 @media (max-width:480px) {
-  .signs-filter-panel .home-search-main-row { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:8px; }
-  .signs-filter-panel .home-search-main-row select.home-search-control { width:100%; }
+  :is(.home-business-search,.signs-filter-panel) .home-search-main-row { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:8px; }
+  :is(.home-business-search,.signs-filter-panel) .home-search-main-row select.home-search-control { width:100%; }
 }
 
 /* 업체 목록 */

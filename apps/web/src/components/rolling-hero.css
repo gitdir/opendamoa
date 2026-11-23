@@ -147,6 +147,7 @@
 @media (max-width:700px) {
   .rolling-hero { min-height:205px; padding:12px 12px 10px; }
   .rolling-hero__eyebrow { font-size:13px; }
+  .rolling-hero__pair { gap:7px; }
   .industry-slot { height:122px; font-size:clamp(24px,5vw,34px); }
   .industry-reel::before { top:25px; }
   .industry-reel::after { bottom:25px; }
