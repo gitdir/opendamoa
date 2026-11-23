@@ -86,9 +86,11 @@
 }
 .franchise-catalog .franchise-card dl div:first-child { border-top-color: #e4e9f1; border-radius: .4rem .4rem 0 0; }
 .franchise-catalog .franchise-card dl div:last-child { border-radius: 0 0 .4rem .4rem; }
+.franchise-catalog .franchise-card dl .franchise-card-monthly { background: #fff3f5; }
 .franchise-catalog .franchise-card dt { display: flex; align-items: center; gap: .35rem; font-size: var(--font-business-description); }
+.franchise-catalog .franchise-card-monthly dt { font-weight: 650; }
 .franchise-catalog .franchise-card dt svg { width: 1rem; height: 1rem; color: var(--catalog-red); }
-.franchise-catalog .franchise-card dd { margin-inline-start: auto; text-align: right; font-size: var(--font-business-description); }
+.franchise-catalog .franchise-card dd { min-width: 0; margin-inline-start: auto; text-align: right; font-size: var(--font-business-description); overflow-wrap: anywhere; }
 
 @media (min-width: 901px) {
   .franchise-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }

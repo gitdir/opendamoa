@@ -98,7 +98,7 @@ function parseQuery(query: Record<string, unknown>) {
 }
 
 // 최신 공시의 정확한 식별쌍마다 한 행만 대표로 삼고, 최신 행이 모두 숨김이면 과거 행도 되살리지 않는다.
-function brandRows(mode: 'detail' | 'listing' | 'filters') {
+function brandRows(mode: 'detail' | 'listing' | 'filters', target?: { id: string; name: string }) {
   const detail = mode === 'detail';
   const filters = mode === 'filters';
   return sql`
@@ -111,6 +111,7 @@ function brandRows(mode: 'detail' | 'listing' | 'filters') {
       ROW_NUMBER() OVER brand_order AS display_rank
     FROM franchise_brands
     WHERE brand_mnno IS NOT NULL AND OCTET_LENGTH(brand_mnno) > 0 AND brand_nm IS NOT NULL AND OCTET_LENGTH(brand_nm) > 0
+      ${target ? sql`AND (BINARY brand_nm = BINARY ${target.name} OR BINARY brand_mnno = BINARY ${target.id})` : sql``}
     WINDOW brand_order AS (PARTITION BY BINARY brand_mnno, BINARY brand_nm ORDER BY reporting_year DESC, is_visible DESC, idx)
       ${detail ? sql`, source_pair AS (PARTITION BY BINARY brand_mnno, BINARY jnghdqrtrs_mnno)` : sql``}
   ), candidates AS (
@@ -125,6 +126,7 @@ function brandRows(mode: 'detail' | 'listing' | 'filters') {
       MIN(IF(is_visible = 1, BINARY induty_mlsfc_nm, NULL)) OVER (brand_pair)
         = MAX(IF(is_visible = 1, BINARY induty_mlsfc_nm, NULL)) OVER (brand_pair) AS same_subindustry
     FROM ranked WHERE reporting_year = latest_year
+      ${target ? sql`AND BINARY brand_nm = BINARY ${target.name}` : sql``}
     WINDOW brand_pair AS (PARTITION BY BINARY brand_mnno, BINARY brand_nm)
   ), visible AS (
     SELECT ${filters ? sql`` : sql`idx, brand_mnno, brand_nm, reporting_year, pair_count, tuple_count,
@@ -161,6 +163,18 @@ type BurdenTarget = {
   induty_lclas_nm: string | null; induty_mlsfc_nm: string | null;
   jnghdqrtrs_mnno: string | null; pair_count: number | string; tuple_count: number | string;
 };
+function burdenTargets(rows: BurdenTarget[]) {
+  return sql`
+    JSON_TABLE(${JSON.stringify(rows.map(row => [row.brand_idx, row.brand_mnno, row.brand_nm,
+      row.jnghdqrtrs_mnno, row.corp_nm, row.induty_lclas_nm, row.induty_mlsfc_nm,
+      Number(row.pair_count), Number(row.tuple_count)]))}, '$[*]' COLUMNS (
+      idx BIGINT UNSIGNED PATH '$[0]', brand_mnno TEXT PATH '$[1]', brand_nm TEXT PATH '$[2]',
+      jnghdqrtrs_mnno TEXT PATH '$[3]', corp_nm TEXT PATH '$[4]', induty_lclas_nm TEXT PATH '$[5]',
+      induty_mlsfc_nm TEXT PATH '$[6]', pair_count INT PATH '$[7]', tuple_count INT PATH '$[8]'
+    )) AS v
+  `;
+}
+
 type ListingRow = BurdenTarget & {
   reporting_year: string;
   store_count: number | string | null; startup_cost: number | string | null; average_sales: number | string | null;
@@ -201,45 +215,65 @@ export class FranchiseListingRepository {
     if (industry) filters.push(sql`BINARY v.induty_lclas_nm = BINARY ${industry}`);
     if (subindustry) filters.push(sql`BINARY v.induty_mlsfc_nm = BINARY ${subindustry}`);
     if (minStores) filters.push(sql`s.frcs_cnt >= ${minStores}`);
+    const needsStores = sort.startsWith('stores-') || sort === 'sales-desc' || minStores > 0;
     const order = sql`${ordering[sort]}, brand_nm, BINARY brand_nm, BINARY brand_mnno`;
+    const storeCount = sql`CASE WHEN s.frcs_cnt >= 0 THEN s.frcs_cnt END`;
+    const averageSales = sql`CASE WHEN s.avrg_sls_amt > 0 THEN s.avrg_sls_amt END`;
+    // 정렬과 필터에 필요한 통계만 순위를 매기기 전에 조회한다.
     const { rows } = await sql<ListingRow>`
       ${brandRows('listing')}, filtered AS (
-        SELECT CAST(v.idx AS CHAR) AS brand_idx, v.brand_mnno, v.brand_nm, v.corp_nm, v.induty_lclas_nm, v.induty_mlsfc_nm, v.reporting_year,
-          v.jnghdqrtrs_mnno, v.pair_count, v.tuple_count,
-          CASE WHEN s.frcs_cnt >= 0 THEN s.frcs_cnt END AS store_count,
-          CASE WHEN c.smtn_amt > 0 THEN c.smtn_amt END AS startup_cost,
-          CASE WHEN s.avrg_sls_amt > 0 THEN s.avrg_sls_amt END AS average_sales,
-          s.reporting_year AS store_year, c.reporting_year AS startup_year
+        SELECT v.*
+          ${needsStores && !burdenSort ? sql`, ${storeCount} AS store_count, ${averageSales} AS average_sales,
+            s.reporting_year AS store_year` : sql``}
         FROM visible AS v
-        ${matchStatistics('s', 'franchise_store_stats')}
-        ${matchStatistics('c', 'franchise_startup_costs')}
+        ${needsStores ? matchStatistics('s', 'franchise_store_stats') : sql``}
         WHERE ${sql.join(filters, sql` AND `)}
-      ), numbered AS (
-        SELECT filtered.*, ROW_NUMBER() OVER (ORDER BY ${order}) AS row_no, COUNT(*) OVER () AS total
-        FROM filtered
-      ), paged AS (
-        SELECT numbered.*, LEAST(${query.page}, CEIL(total / ${pageSize})) AS page FROM numbered
       )
-      SELECT brand_idx, brand_mnno, brand_nm, corp_nm, induty_lclas_nm, induty_mlsfc_nm, reporting_year,
-        jnghdqrtrs_mnno, pair_count, tuple_count,
-        store_count, CAST(startup_cost AS CHAR) AS startup_cost, CAST(average_sales AS CHAR) AS average_sales,
-        store_year, startup_year, total, page FROM paged
-      ${burdenSort ? sql`` : sql`WHERE row_no BETWEEN (page - 1) * ${pageSize} + 1 AND page * ${pageSize}`}
-      ORDER BY row_no
+      ${burdenSort ? sql`
+        SELECT filtered.*, CAST(idx AS CHAR) AS brand_idx FROM filtered ORDER BY ${order}
+      ` : sql`
+        , numbered AS (
+          SELECT filtered.*, ROW_NUMBER() OVER (ORDER BY ${order}) AS row_no, COUNT(*) OVER () AS total
+          FROM filtered
+        ), paged AS (
+          SELECT numbered.*, LEAST(${query.page}, CEIL(total / ${pageSize})) AS page FROM numbered
+        )
+        SELECT v.*, CAST(v.idx AS CHAR) AS brand_idx
+          ${needsStores ? sql`` : sql`, ${storeCount} AS store_count, ${averageSales} AS average_sales,
+            s.reporting_year AS store_year`},
+          CAST(CASE WHEN c.smtn_amt > 0 THEN c.smtn_amt END AS CHAR) AS startup_cost,
+          c.reporting_year AS startup_year
+        FROM paged AS v
+        ${needsStores ? sql`` : matchStatistics('s', 'franchise_store_stats')}
+        ${matchStatistics('c', 'franchise_startup_costs')}
+        WHERE row_no BETWEEN (page - 1) * ${pageSize} + 1 AND page * ${pageSize}
+        ORDER BY row_no
+      `}
     `.execute(this.database.db);
-    const total = Number(rows[0]?.total ?? 0);
-    const page = Number(rows[0]?.page ?? 1);
+    const total = burdenSort ? rows.length : Number(rows[0]?.total ?? 0);
+    const page = burdenSort ? Math.max(1, Math.min(query.page, Math.ceil(total / pageSize))) : Number(rows[0]?.page ?? 1);
     const burdens = await this.selectBurdens(rows, franchiseReportingYear(), false);
-    // 금액 정렬에서만 필터 결과 전체를 비교한다. 같은 금액은 SQL의 브랜드명 순서를 유지한다.
+    // ??? ??? ??? ??? ?? ??? ????. ??? SQL? ???? ??? ????.
     const items = burdenSort ? rows.map(row => {
-      const amount = burdens.get(row.brand_idx)?.summary.primary.won;
-      return { row, amount: amount == null ? null : BigInt(amount) };
+      return { row, amount: burdens.get(row.brand_idx)?.won ?? null };
     }).sort((a, b) => {
       if (a.amount === b.amount) return 0;
       if (a.amount === null) return 1;
       if (b.amount === null) return -1;
       return (a.amount < b.amount ? -1 : 1) * (sort === 'startup-asc' ? 1 : -1);
     }).slice((page - 1) * pageSize, page * pageSize).map(item => item.row) : rows;
+    if (burdenSort && items.length) {
+      const { rows: display } = await sql<ListingRow>`
+        SELECT CAST(v.idx AS CHAR) AS brand_idx, ${storeCount} AS store_count, ${averageSales} AS average_sales,
+          s.reporting_year AS store_year, CAST(CASE WHEN c.smtn_amt > 0 THEN c.smtn_amt END AS CHAR) AS startup_cost,
+          c.reporting_year AS startup_year
+        FROM ${burdenTargets(items)}
+        ${matchStatistics('s', 'franchise_store_stats')}
+        ${matchStatistics('c', 'franchise_startup_costs')}
+      `.execute(this.database.db);
+      const stats = new Map(display.map(row => [row.brand_idx, row]));
+      for (const row of items) Object.assign(row, stats.get(row.brand_idx));
+    }
     return {
       items: items.map(row => ({
         // 내부 PK 없이 정확한 원본 식별쌍을 가역 인코딩해 URL 충돌과 해시 충돌을 피한다.
@@ -250,8 +284,8 @@ export class FranchiseListingRepository {
         storeYear: row.store_year, startupYear: row.startup_year,
         // 금액 원본은 천원 단위이며 문자열로 반환해 정수 정밀도를 보존한다.
         startupCostThousandWon: row.startup_cost === null ? null : String(row.startup_cost),
-        startupBurdenWon: burdens.get(row.brand_idx)?.summary.primary.won ?? null,
-        startupBurdenYear: burdens.get(row.brand_idx)?.year ?? null,
+        startupBurdenWon: burdens.get(row.brand_idx)?.won.toString() ?? null,
+        startupBurdenYear: burdens.get(row.brand_idx)?.row.year ?? null,
         averageSalesThousandWon: row.average_sales === null ? null : String(row.average_sales),
       })),
       pagination: { total, page, pageSize, totalPages: Math.ceil(total / pageSize) },
@@ -260,8 +294,9 @@ export class FranchiseListingRepository {
 
   private async detailSource(code: string, db = this.database.db, includeStatistics = false) {
     const [id, name] = decodeBrandCode(code);
+    // 같은 이름의 타 브랜드까지 통계 모호성을 확인한다. 영업 중 부담금은 이름이 다른 원본도 별도로 확인한다.
     const { rows: [row] } = await sql<DetailSource>`
-      ${brandRows('detail')}
+      ${brandRows('detail', { id, name })}
       SELECT v.*, CAST(v.idx AS CHAR) AS brand_idx ${includeStatistics ? detailStatistics : sql``} FROM visible AS v
       ${includeStatistics ? matchStatistics('s', 'franchise_store_stats') : sql``}
       ${includeStatistics ? matchStatistics('c', 'franchise_startup_costs') : sql``}
@@ -304,9 +339,9 @@ export class FranchiseListingRepository {
       `.execute(db) : null,
       this.selectBurdens([brand], currentYear),
     ]);
-    const { allotment, ...burden } = burdens.get(brand.brand_idx) ?? {
-      allotment: null, ...startupBurden('none', null, null),
-    };
+    const selected = burdens.get(brand.brand_idx);
+    const allotment = selected?.allotment ?? null;
+    const burden = startupBurden(allotment ? 'allotment' : selected ? 'startup_stats' : 'none', selected?.row ?? null, allotment);
     return {
       brand: { code, name, year, corporation: brand.corp_nm, industry: brand.induty_lclas_nm,
         subindustry: brand.induty_mlsfc_nm, products: brand.majr_gds_nm, startDate: brand.jng_biz_strt_date },
@@ -319,19 +354,10 @@ export class FranchiseListingRepository {
   }
 
   private async selectBurdens(brands: BurdenTarget[], currentYear: string, includeDetails = true) {
-    const selected = new Map<string, ReturnType<typeof startupBurden> & {
+    const selected = new Map<string, { row: CostRow; won: bigint;
       allotment: (AllotmentRow & { range: NonNullable<ReturnType<typeof allotmentRange>> }) | null;
     }>();
     if (!brands.length) return selected;
-    const targets = (rows: BurdenTarget[]) => sql`
-      JSON_TABLE(${JSON.stringify(rows.map(row => [row.brand_idx, row.brand_mnno, row.brand_nm,
-        row.jnghdqrtrs_mnno, row.corp_nm, row.induty_lclas_nm, row.induty_mlsfc_nm,
-        Number(row.pair_count), Number(row.tuple_count)]))}, '$[*]' COLUMNS (
-        idx BIGINT UNSIGNED PATH '$[0]', brand_mnno TEXT PATH '$[1]', brand_nm TEXT PATH '$[2]',
-        jnghdqrtrs_mnno TEXT PATH '$[3]', corp_nm TEXT PATH '$[4]', induty_lclas_nm TEXT PATH '$[5]',
-        induty_mlsfc_nm TEXT PATH '$[6]', pair_count INT PATH '$[7]', tuple_count INT PATH '$[8]'
-      )) AS v
-    `;
     // 목록과 상세가 같은 식별 검증과 원본 선택을 사용하며, 목록 조회는 브랜드 개수와 무관하게 두 번 이하로 묶는다.
     const previousYear = String(Number(currentYear) - 1);
     const { rows: allotments } = await sql<AllotmentRow & { brand_idx: string }>`
@@ -339,7 +365,7 @@ export class FranchiseListingRepository {
         ${includeDetails ? sql`a.jng_amt_scope_val AS franchiseFee, a.edu_amt_scope_val AS educationFee,
           a.assrnc_amt_scope_val AS deposit, a.etc_amt_scope_val AS otherFees,` : sql``}
         a.smtn_amt_scope_val AS total, a.crrncy_unit_cd_nm AS currencyUnit
-      FROM ${targets(brands)}
+      FROM ${burdenTargets(brands)}
       CROSS JOIN (SELECT ${currentYear} AS year UNION ALL SELECT ${previousYear}) AS years
       STRAIGHT_JOIN franchise_brand_allotments AS a ON a.reporting_year = CONVERT(years.year USING ascii) COLLATE ascii_bin
         AND a.brand_mnno = v.brand_mnno COLLATE utf8mb4_0900_bin AND BINARY a.brand_nm = BINARY v.brand_nm
@@ -351,7 +377,7 @@ export class FranchiseListingRepository {
       const range = allotmentRange(row);
       if (!range) continue;
       const allotment = { ...row, range };
-      selected.set(brand_idx, { ...startupBurden('allotment', allotment, allotment), allotment });
+      selected.set(brand_idx, { row, won: BigInt(range.midpointWon), allotment });
     }
     const remaining = brands.filter(row => !selected.has(row.brand_idx) &&
       Number(row.pair_count) === 1 && Number(row.tuple_count) === 1);
@@ -362,14 +388,14 @@ export class FranchiseListingRepository {
           CAST(c.jng_bzmn_assrnc_amt AS CHAR) AS deposit, CAST(c.jng_bzmn_etc_amt AS CHAR) AS otherFees,` : sql``}
         CAST(c.smtn_amt AS CHAR) AS total,
         COUNT(*) OVER (PARTITION BY v.idx, c.reporting_year) AS matches
-      FROM ${targets(remaining)}
+      FROM ${burdenTargets(remaining)}
       ${matchStatistics('c', 'franchise_startup_costs', false)}
       WHERE c.reporting_year IS NOT NULL
       ORDER BY c.reporting_year DESC
     `.execute(this.database.db);
     for (const row of rows) {
       if (!selected.has(row.brand_idx) && Number(row.matches) === 1 && row.total !== null && /^\d+$/.test(row.total)) {
-        selected.set(row.brand_idx, { ...startupBurden('startup_stats', row, null), allotment: null });
+        selected.set(row.brand_idx, { row, won: BigInt(row.total) * 1000n, allotment: null });
       }
     }
     return selected;

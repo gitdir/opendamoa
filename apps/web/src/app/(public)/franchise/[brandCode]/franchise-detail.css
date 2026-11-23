@@ -130,7 +130,7 @@
 .franchise-overview-summary { padding-inline-end: 14px; }
 .franchise-detail .franchise-overview .franchise-source { margin: 5px 0 0; }
 .franchise-detail .franchise-overview-summary .franchise-facts {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: 12px;
 }
 
@@ -171,26 +171,38 @@
 
 .franchise-detail .franchise-overview-summary .franchise-facts > div {
   min-height: 74px;
-  padding: 8px 8px 8px 63px;
+  align-content: center;
+  padding: 10px 6px 8px 40px;
   border: 1px solid var(--detail-border);
   border-radius: 9px;
   background: #fff;
 }
 
 .franchise-overview-summary .franchise-fact-icon {
-  inset-inline-start: 9px;
-  width: 44px;
-  height: 44px;
+  inset-inline-start: 7px;
+  top: 10px;
+  width: 27px;
+  height: 27px;
+  transform: none;
   border-radius: 9px;
   background: #fcebee;
   color: var(--detail-accent);
 }
 
+.franchise-detail .franchise-overview-summary .franchise-facts dt {
+  overflow-wrap: anywhere;
+}
+
 .franchise-detail .franchise-overview-summary .franchise-facts dd {
-  font-size: var(--font-business-detail-section);
+  font-size: clamp(1rem, 1.45vw, 1.25rem);
   font-weight: 700;
   letter-spacing: -.025em;
   line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.franchise-detail .franchise-overview-summary .franchise-facts > .franchise-overview-monthly {
+  background: #fff6f7;
 }
 
 .franchise-overview-info .franchise-facts { display: block; }

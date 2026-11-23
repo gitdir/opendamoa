@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { cache, type ReactNode } from 'react';
+import { cache, Suspense, type ReactNode } from 'react';
 import { getPublicApi, phoneHref, PublicApiError, websiteHref } from '../../../../lib/businessApi';
 import { FranchiseList, FranchiseStatisticsDisclaimer, type FranchiseQuery } from '../franchise-list';
 import { formatNumber, won } from '../money';
@@ -135,6 +135,7 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
   const industry = [brand.industry, brand.subindustry].filter(Boolean).join(' · ');
   const storeCount = count(storeStats?.storeCount ?? null);
   const averageSales = won(storeStats?.averageSalesThousandWon ?? null);
+  const monthlySales = estimatedMonthlySales(storeStats?.averageSalesThousandWon ?? null);
   const burdenValue = (value: string) => `${formatNumber.format(BigInt(value))}원`;
   const burdenSource = {
     year: burden.year ?? undefined, attribution: burden.attribution.name, isAdmin,
@@ -158,10 +159,11 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
       <div className="franchise-logo-fallback" aria-hidden="true"><DetailIcon name="store" size={38} /></div>
       <div className="franchise-overview-summary">
         <SourceHeading id="brand-summary" title="브랜드 기본 정보" year={storeStats?.year} href={source.stores} isAdmin={isAdmin} />
-        <Facts fields={[
-          ['가맹점 수', storeCount, 'store'],
-          ['가맹점 평균 매출', averageSales, 'chart'],
-        ]} />
+        <dl className="franchise-facts">
+          <OverviewMetric label="가맹점 수" value={storeCount} icon="store" />
+          <OverviewMetric label="가맹점 연평균 매출" value={averageSales} icon="chart" />
+          <OverviewMetric label="가맹점 월평균 매출" value={monthlySales} icon="coins" monthly />
+        </dl>
       </div>
       <div className="franchise-overview-info">
         <Facts fields={[
@@ -233,7 +235,9 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
         </FranchiseStatisticsDisclaimer>
       </div>
     </aside>
-    <FranchiseList query={query} currentCode={brand.code} />
+    <Suspense fallback={<p role="status" className="franchise-missing">브랜드 목록을 불러오는 중입니다.</p>}>
+      <FranchiseList query={query} currentCode={brand.code} />
+    </Suspense>
   </main>;
 }
 
@@ -278,6 +282,23 @@ function MissingCost() {
 }
 
 type Fact = [string, ReactNode, (keyof typeof iconPaths)?];
+
+function estimatedMonthlySales(annualThousandWon: string | null) {
+  if (!annualThousandWon || !/^\d+$/.test(annualThousandWon)) return null;
+  const annualWon = BigInt(annualThousandWon) * BigInt(1000);
+  if (annualWon === BigInt(0)) return null;
+  // 연평균 매출을 원으로 환산한 뒤 12로 나누고 원 단위에서 반올림한다.
+  return `약 ${formatNumber.format((annualWon + BigInt(6)) / BigInt(12))}원`;
+}
+
+function OverviewMetric({ label, value, icon, monthly }: {
+  label: string; value: string | null; icon: keyof typeof iconPaths; monthly?: boolean;
+}) {
+  return <div className={monthly ? 'franchise-overview-monthly' : undefined}>
+    <dt><span className="franchise-fact-icon"><DetailIcon name={icon} size={19} /></span>{label}</dt>
+    <dd>{value ?? <span className="franchise-missing">자료 없음</span>}</dd>
+  </div>;
+}
 
 function Facts({ fields }: { fields: Fact[] }) {
   return <dl className="franchise-facts">{fields.map(([label, value, icon]) =>

@@ -61,6 +61,12 @@ test('franchise listing hides current hidden identities and suppresses ambiguous
       assert.equal(detail.headquarters.name, '테스트 본부');
       assert.equal(detail.operatingCosts.items.length, 1);
       assert.equal(detail.operatingCosts.items[0].amount, '월 ***');
+      await sql`INSERT INTO franchise_brands VALUES
+        (99, '2025', 'BRD_TEST', '이전 다른 이름', NULL, NULL, NULL, 0, 'JNG_TEST', NULL, NULL)`.execute(connection);
+      const sharedExpenseIdentity = await repository.detail(brandCode);
+      assert.equal(sharedExpenseIdentity.operatingCosts, null);
+      assert.deepEqual(sharedExpenseIdentity.storeStats, detail.storeStats);
+      await sql`DELETE FROM franchise_brands WHERE idx = 99`.execute(connection);
       assert.equal(detail.allotments, null);
       assert.equal(franchiseReportingYear(new Date('2026-12-31T15:00:00Z')), '2027');
       assert.equal((await sql`SELECT COUNT(*) AS n FROM franchise_refresh_jobs`.execute(connection)).rows[0].n, 0);

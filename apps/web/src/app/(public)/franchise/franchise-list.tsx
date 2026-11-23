@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Pagination } from '../../../components/Pagination';
 import { getPublicApi } from '../../../lib/businessApi';
-import { formatNumber, won } from './money';
+import { formatNumber, monthlyWon, won } from './money';
 import './franchise.css';
 
 export type FranchiseQuery = Record<string, string | string[] | undefined>;
@@ -172,13 +172,14 @@ function CatalogCard({ brand, suffix, current }: { brand: Brand; suffix: string;
         <Metric label="가맹점 수" icon="store" value={brand.storeCount === null ? null : `${formatNumber.format(brand.storeCount)}개`} />
         <Metric label="창업 예상 부담금" icon="coins" value={brand.startupBurdenWon == null
           ? null : `${formatNumber.format(BigInt(brand.startupBurdenWon))}원`} />
-        <Metric label="가맹점 평균 매출" icon="chart" value={won(brand.averageSalesThousandWon)} />
+        <Metric label="연평균 매출" icon="chart" value={won(brand.averageSalesThousandWon)} />
+        <Metric label="월평균 매출" icon="coins" value={monthlyWon(brand.averageSalesThousandWon)} monthly />
       </dl>
     </a>
   </li>;
 }
 
-function Metric({ label, value, icon }: { label: string; value: string | null; icon: IconName }) {
-  return <div><dt><CatalogIcon name={icon} />{label}</dt>
+function Metric({ label, value, icon, monthly }: { label: string; value: string | null; icon: IconName; monthly?: boolean }) {
+  return <div className={monthly ? 'franchise-card-monthly' : undefined}><dt><CatalogIcon name={icon} />{label}</dt>
     <dd className={value === null ? 'franchise-missing' : undefined}>{value ?? '확인된 자료 없음'}</dd></div>;
 }
