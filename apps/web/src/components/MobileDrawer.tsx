@@ -61,7 +61,7 @@ export function MobileDrawer({ navigation, open, onClose, onRegister, account, s
           <a href="/mypage?tab=business&action=create" className="mobile-drawer-register" onClick={event => { onRegister(event); onClose(false); }}>무료 업체 등록</a>
           <a href="https://open.kakao.com/o/snTO8RCi" className="mobile-drawer-kakao" target="_blank" rel="noopener noreferrer"
             aria-label="카카오톡 문의 새 창 열기" onClick={() => onClose(false)}>
-            <img src="/images/icons/icon-kakao.png" alt="" width={17} height={17} />카카오톡 문의
+            <img src="/images/icons/icon-kakao.png" alt="카카오톡 문의 버튼" width={17} height={17} />카카오톡 문의
           </a>
         </div>
       </div>
