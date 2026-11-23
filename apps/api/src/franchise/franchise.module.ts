@@ -211,7 +211,9 @@ export class FranchiseListingRepository {
     const { q, industry, subindustry, minStores, sort } = query;
     const burdenSort = sort === 'startup-asc' || sort === 'startup-desc';
     const filters = [sql`1 = 1`];
-    if (q) filters.push(sql`LOCATE(${q}, v.brand_nm) > 0`);
+    // 검색할 때만 공백을 제거하고, 원본 브랜드명과 식별값은 그대로 사용한다.
+    const searchName = q?.replace(/\s+/g, '');
+    if (searchName) filters.push(sql`LOCATE(${searchName}, REGEXP_REPLACE(v.brand_nm, '[[:space:]]+', '')) > 0`);
     if (industry) filters.push(sql`BINARY v.induty_lclas_nm = BINARY ${industry}`);
     if (subindustry) filters.push(sql`BINARY v.induty_mlsfc_nm = BINARY ${subindustry}`);
     if (minStores) filters.push(sql`s.frcs_cnt >= ${minStores}`);

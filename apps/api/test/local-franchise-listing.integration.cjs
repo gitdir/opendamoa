@@ -50,6 +50,8 @@ test('franchise listing hides current hidden identities and suppresses ambiguous
       const repository = new FranchiseListingRepository({ db: connection });
       const query = { q: '', industry: '', subindustry: '', minStores: 0, page: 1, sort: 'stores-desc' };
       const unique = await repository.list(query);
+      assert.deepEqual(await repository.list({ ...query, q: sample.brand_nm.replace(/\s+/g, '') }), unique);
+      assert.deepEqual(await repository.list({ ...query, q: Array.from(sample.brand_nm.trim()).join(' ') }), unique);
       assert.equal(unique.pagination.total, 1);
       assert.equal(unique.pagination.pageSize, 32);
       assert.equal(unique.items[0].storeCount, Number(sample.frcs_cnt));
