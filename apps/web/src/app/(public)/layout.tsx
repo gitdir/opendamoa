@@ -13,6 +13,7 @@ import { PublicSiteSnippets } from '../../components/PublicSiteSnippets';
 import { TossPosConsultationModal } from '../../components/TossPosConsultationModal';
 import { ScrollToTop } from '../../components/ScrollToTop';
 import { TossPosPromoBanner } from '../../components/TossPosPromoBanner';
+import { SiteDocument } from '../../components/SiteDocument';
 
 type Menu = NavigationItem;
 
@@ -49,5 +50,14 @@ export default async function PublicLayout({ children }: { children: ReactNode }
     } else navigation = [...fixedNavigation];
   }
   if (!navigation.some(item => item.href === franchiseNavigation.href)) navigation = [...navigation, franchiseNavigation];
-  return <><PublicSiteSnippets placement="head" snippets={settings.head} /><PublicSiteSnippets placement="body-start" snippets={settings.bodyStart} /><Suspense fallback={null}><PageViewTracker /></Suspense><TossPosPromoBanner /><Header navigation={navigation} /><SignSecondaryNav navigation={navigation} /><Container className="site-main">{children}</Container><TossPosConsultationModal /><Footer settings={settings} /><ScrollToTop /><PublicSiteSnippets placement="body-end" snippets={settings.bodyEnd} /></>;
+  // 관리자 문서와 루트를 분리해 화면 이동 시 공개 페이지에서 실행된 스크립트도 새 문서에 남지 않게 한다.
+  return <SiteDocument>
+    <PublicSiteSnippets placement="head" snippets={settings.head} />
+    <PublicSiteSnippets placement="body-start" snippets={settings.bodyStart} />
+    <Suspense fallback={null}><PageViewTracker /></Suspense>
+    <TossPosPromoBanner /><Header navigation={navigation} /><SignSecondaryNav navigation={navigation} />
+    <Container className="site-main">{children}</Container>
+    <TossPosConsultationModal /><Footer settings={settings} /><ScrollToTop />
+    <PublicSiteSnippets placement="body-end" snippets={settings.bodyEnd} />
+  </SiteDocument>;
 }

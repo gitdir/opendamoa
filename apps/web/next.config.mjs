@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const config = {
+  experimental: { globalNotFound: true },
   async headers() {
     return [
       {

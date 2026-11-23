@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID, createHash } = require('node:crypto');
 const { UnauthorizedException } = require('@nestjs/common');
 const { VisitService, seoulDate, visitDays } = require('../dist/visits/visit.service.js');
+const { VisitController } = require('../dist/visits/visit.controller.js');
 const { AdminGuard } = require('../dist/admin/auth/admin.guard.js');
 const { AuthService } = require('../dist/admin/auth/auth.service.js');
 
@@ -37,11 +38,14 @@ test('same visitor increases PV but not UV; new visitor increases UV', async () 
 });
 
 test('admin paths, assets, API paths and bots are not recorded', async () => {
-  let writes = 0;
-  const service = new VisitService({ recentCount: async () => 0, record: async () => { writes++; } });
-  for (const path of ['/odadmin', '/admin', '/health', '/_next/static/app.js', '/visits']) await assert.rejects(service.record(path, randomUUID(), 'Mozilla/5.0'));
+  const forbidden = () => assert.fail('excluded routes must not read or write visit state');
+  const service = new VisitService({ recentCount: forbidden, record: forbidden }, { isAdminSession: forbidden });
+  for (const path of ['/odadmin', '/odadmin/', '/odadmin/stats']) {
+    assert.deepEqual(await service.record(path, undefined, 'Mozilla/5.0', undefined, new Date(), 'A'.repeat(43)), { ignored: true, visitorId: null });
+    assert.deepEqual(await service.record(path, randomUUID(), 'Mozilla/5.0'), { ignored: true, visitorId: null });
+  }
+  for (const path of ['/admin', '/odadmin-extra', '/health', '/_next/static/app.js', '/visits']) await assert.rejects(service.record(path, randomUUID(), 'Mozilla/5.0'));
   assert.equal((await service.record('/', randomUUID(), 'Googlebot')).ignored, true);
-  assert.equal(writes, 0);
 });
 
 test('new public list and detail paths are counted', async () => {
@@ -52,15 +56,30 @@ test('new public list and detail paths are counted', async () => {
   assert.deepEqual(paths, ['/signs', '/business/AbCdEf123456']);
 });
 
-test('active admin session is excluded on public paths, while ordinary sessions count', async () => {
-  let writes = 0;
-  const repository = { isAdminSession: async hash => hash === createHash('sha256').update('A'.repeat(43)).digest('hex'), recentCount: async () => 0, record: async () => { writes++; } };
-  const service = new VisitService(repository);
-  const admin = await service.record('/signs', randomUUID(), 'Mozilla/5.0', undefined, new Date(), 'A'.repeat(43));
-  assert.equal(admin.ignored, true);
-  assert.equal(writes, 0);
-  await service.record('/signs', randomUUID(), 'Mozilla/5.0', undefined, new Date(), 'B'.repeat(43));
-  assert.equal(writes, 1);
+test('visit controller excludes active admin cookies before visitor work and counts members and anonymous visitors', async () => {
+  const { SESSION_COOKIE } = require('../dist/admin/auth/auth.service.js');
+  const hash = value => createHash('sha256').update(value.repeat(43)).digest('hex');
+  const accounts = new Map([
+    [hash('A'), { roleCode: 'admin', statusCode: 'active' }],
+    [hash('B'), { roleCode: 'user', memberType: 'general', statusCode: 'active' }],
+    [hash('C'), { roleCode: 'partner', memberType: 'business', statusCode: 'active' }],
+    [hash('D'), { roleCode: 'admin', statusCode: 'inactive' }],
+  ]);
+  let visitorReads = 0, writes = 0, cookies = 0;
+  const service = new VisitService({ recentCount: async () => { visitorReads++; return 0; }, record: async () => { writes++; } },
+    new AuthService({ findSession: async session => accounts.get(session) ?? null }));
+  const controller = new VisitController(service);
+  const request = (path, account, visitor = '') => controller.record({ method: 'POST', headers: {
+    origin: process.env.WEB_ORIGIN ?? 'http://localhost:81', 'user-agent': 'Mozilla/5.0',
+    cookie: [account && SESSION_COOKIE + '=' + account.repeat(43), visitor].filter(Boolean).join('; '),
+  } }, { path, navigationId: randomUUID(), isAdmin: true }, { cookie: () => { cookies++; } });
+  for (const path of ['/', '/signs', '/business/AbCdEf123456', '/odadmin/stats']) {
+    assert.deepEqual(await request(path, 'A'), { status: 'ignored' });
+    assert.deepEqual(await request(path, 'A', 'opendamoa_visitor=' + '1'.repeat(32)), { status: 'ignored' });
+  }
+  assert.deepEqual([visitorReads, writes, cookies], [0, 0, 0]);
+  for (const account of ['', 'B', 'C', 'D', 'E']) assert.deepEqual(await request('/signs', account), { status: 'recorded' });
+  assert.deepEqual([visitorReads, writes, cookies], [5, 5, 5]);
 });
 
 test('30-day report uses period-distinct UV and fills days without visits', async () => {

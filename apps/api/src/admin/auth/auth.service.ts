@@ -24,10 +24,19 @@ export class AuthService {
     return { token, admin: { userCode: account.userCode, loginId: account.loginId, displayName: account.displayName, email: account.email } };
   }
 
-  async current(token: string | undefined) {
-    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new UnauthorizedException();
+  private async activeAdmin(token: string | undefined) {
+    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
     const account = await this.repository.findSession(sessionHash(token));
-    if (!account || account.roleCode !== 'admin' || account.statusCode !== 'active') throw new UnauthorizedException();
+    return account?.roleCode === 'admin' && account.statusCode === 'active' ? account : null;
+  }
+
+  async isAdminSession(token: string | undefined): Promise<boolean> {
+    return Boolean(await this.activeAdmin(token));
+  }
+
+  async current(token: string | undefined) {
+    const account = await this.activeAdmin(token);
+    if (!account) throw new UnauthorizedException();
     return { userCode: account.userCode, loginId: account.loginId, displayName: account.displayName, email: account.email };
   }
 

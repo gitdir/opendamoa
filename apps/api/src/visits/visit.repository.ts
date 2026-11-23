@@ -6,10 +6,6 @@ import { DatabaseService } from '../database/database.service';
 export class VisitRepository {
   constructor(private readonly database: DatabaseService) {}
 
-  async isAdminSession(tokenHash: string): Promise<boolean> {
-    return (await sql`SELECT s.idx FROM account_sessions s JOIN users u ON u.idx=s.user_idx WHERE s.token_hash=${tokenHash} AND s.expires_at>NOW(6) AND u.role_code='admin' AND u.status_code='active' LIMIT 1`.execute(this.database.db)).rows.length > 0;
-  }
-
   async recentCount(visitorHash: string): Promise<number> {
     const result = await sql<{ count: number }>`SELECT COUNT(*) AS count FROM site_page_views WHERE visitor_hash = ${visitorHash} AND occurred_at >= UTC_TIMESTAMP(6) - INTERVAL 1 HOUR`.execute(this.database.db);
     return Number(result.rows[0]?.count ?? 0);

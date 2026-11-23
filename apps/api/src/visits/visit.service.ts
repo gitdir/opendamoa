@@ -1,7 +1,7 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { VisitRepository } from './visit.repository';
-import { sessionHash } from '../account/session';
+import { AuthService } from '../admin/auth/auth.service';
 
 export const VISITOR_COOKIE = 'opendamoa_visitor';
 const publicPaths = new Set(['/', '/match', '/search', '/signs', '/signs/portfolio', '/pos', '/privacy', '/terms', '/websites', '/stories']);
@@ -19,13 +19,14 @@ export function visitDays(now: Date): { yesterday: string; today: string } {
 
 @Injectable()
 export class VisitService {
-  constructor(private readonly repository: VisitRepository) {}
+  constructor(private readonly repository: VisitRepository, private readonly auth: AuthService) {}
 
   async record(path: unknown, navigationId: unknown, userAgent: string | undefined, visitorCookie: string | undefined, now = new Date(), sessionToken?: string, referrerDomain?: unknown) {
+    if (typeof path === 'string' && (path === '/odadmin' || path.startsWith('/odadmin/'))) return { ignored: true, visitorId: null };
     if (typeof path !== 'string' || !(publicPaths.has(path) || businessDetailPath.test(path) || publicContentPath.test(path)) || typeof navigationId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(navigationId)) throw new BadRequestException('방문 기록 입력값을 확인하세요.');
     if (!userAgent || botPattern.test(userAgent)) return { ignored: true, visitorId: null };
     // 공개 페이지에서도 활성 관리자 세션의 조회는 통계에 남기지 않는다.
-    if (sessionToken && /^[A-Za-z0-9_-]{43}$/.test(sessionToken) && await this.repository.isAdminSession(sessionHash(sessionToken))) return { ignored: true, visitorId: null };
+    if (sessionToken && await this.auth.isAdminSession(sessionToken)) return { ignored: true, visitorId: null };
     const visitorId = visitorCookie && /^[0-9a-f]{32}$/.test(visitorCookie) ? visitorCookie : randomBytes(16).toString('hex');
     const visitorHash = createHash('sha256').update(visitorId).digest('hex');
     if (await this.repository.recentCount(visitorHash) >= 60) throw new HttpException('방문 기록 요청이 너무 많습니다.', HttpStatus.TOO_MANY_REQUESTS);
