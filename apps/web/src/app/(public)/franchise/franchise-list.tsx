@@ -147,7 +147,7 @@ export async function FranchiseList({ query: raw, currentCode }: { query: Franch
             {results.items.map(brand => <CatalogCard key={brand.brandCode} brand={brand} suffix={suffix}
               current={brand.brandCode === currentCode} />)}
           </ul>
-          <p className="franchise-statistics-years">※ 데이터 기준: {currentYear}년 · {currentYear - 1}년 공정거래위원회</p>
+          <p className="franchise-statistics-years">※ 데이터 출처: {currentYear}년 · {currentYear - 1}년 공정거래위원회</p>
           <Pagination pathname={pathname} query={query} page={results.pagination.page} totalPages={results.pagination.totalPages} ariaLabel="브랜드 목록 페이지" />
         </>}
   </section>;
