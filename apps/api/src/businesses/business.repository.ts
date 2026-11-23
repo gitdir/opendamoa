@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type RawBuilder } from 'kysely';
 import { DatabaseService } from '../database/database.service';
+import { compactSearchColumn, compactSearchText } from '../database/search-whitespace';
 import type { ListFilters, PublicBusiness, PublicCategory, PublicImage, PublicPortfolio, SignFilterOptions } from './business.types';
 import { SIGN_PRODUCTION_TYPES } from './sign-filters';
 import { RegionRepository } from '../regions/region.repository';
@@ -48,9 +49,14 @@ export class BusinessRepository {
     }
     if (filters.region) parts.push(sql`b.address LIKE ${escapeLike(filters.region) + '%'} ESCAPE '!'`);
     if (filters.district) parts.push(sql`b.address LIKE ${escapeLike(filters.region! + ' ' + filters.district) + '%'} ESCAPE '!'`);
-    if (filters.keyword) {
-      const pattern = `%${escapeLike(filters.keyword)}%`;
-      parts.push(sql`(b.name LIKE ${pattern} ESCAPE '!' OR b.description LIKE ${pattern} ESCAPE '!' OR b.address LIKE ${pattern} ESCAPE '!' OR b.address_detail LIKE ${pattern} ESCAPE '!' OR EXISTS (SELECT 1 FROM business_services bs WHERE bs.business_idx = b.idx AND bs.name LIKE ${pattern} ESCAPE '!'))`);
+    const keyword = compactSearchText(filters.keyword ?? '');
+    if (keyword) {
+      const pattern = `%${escapeLike(keyword)}%`;
+      const fields = ['b.name', 'b.description', 'b.address', 'b.address_detail'];
+      const matches = fields.map(field => sql`${compactSearchColumn(field)} LIKE ${pattern} ESCAPE '!'`);
+      matches.push(sql`EXISTS (SELECT 1 FROM business_services bs WHERE bs.business_idx = b.idx
+        AND ${compactSearchColumn('bs.name')} LIKE ${pattern} ESCAPE '!')`);
+      parts.push(sql`(${sql.join(matches, sql` OR `)})`);
     }
     return sql.join(parts, sql` AND `);
   }

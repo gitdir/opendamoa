@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service';
+import { compactSearchColumn, compactSearchText } from '../database/search-whitespace';
 
 export type BoardRow = { idx: number; code: string; name: string; boardType: 'list' | 'gallery'; statusCode: 'active' | 'inactive'; readPermission: 'public' | 'member'; writePermission: 'admin' | 'member'; postsPerPage: number; displayOrder: number };
 export type PostRow = { idx: number; boardIdx: number; authorUserIdx: number; authorName: string; title: string; body: string; bodyFormat: 'text' | 'html'; statusCode: 'published' | 'hidden'; isNotice: number; views: number; createdAt: string; updatedAt: string; thumbnail: string | null };
@@ -21,7 +22,10 @@ export class BoardRepository {
   }
   async post(boardIdx: number, idx: number) { return (await sql<PostRow>`SELECT ${postFields} FROM board_posts p JOIN users u ON u.idx=p.author_user_idx WHERE p.board_idx=${boardIdx} AND p.idx=${idx} LIMIT 1`.execute(this.database.db)).rows[0] ?? null; }
   async list(boardIdx: number, query: string, page: number, size: number, includeHidden: boolean) {
-    const filter = query ? sql`AND (p.title LIKE ${`%${query}%`} OR p.body LIKE ${`%${query}%`} OR u.display_name LIKE ${`%${query}%`})` : sql``;
+    const keyword = compactSearchText(query);
+    const pattern = `%${keyword}%`;
+    const filter = keyword ? sql`AND (${compactSearchColumn('p.title')} LIKE ${pattern}
+      OR ${compactSearchColumn('p.body')} LIKE ${pattern} OR ${compactSearchColumn('u.display_name')} LIKE ${pattern})` : sql``;
     const visibility = includeHidden ? sql`` : sql`AND p.status_code='published'`;
     const count = (await sql<{total:number}>`SELECT COUNT(*) AS total FROM board_posts p JOIN users u ON u.idx=p.author_user_idx WHERE p.board_idx=${boardIdx} ${visibility} ${filter}`.execute(this.database.db)).rows[0]?.total ?? 0;
     const rows = (await sql<PostRow>`SELECT ${postFields} FROM board_posts p JOIN users u ON u.idx=p.author_user_idx WHERE p.board_idx=${boardIdx} ${visibility} ${filter} ORDER BY p.is_notice DESC,p.idx DESC LIMIT ${size} OFFSET ${(page-1)*size}`.execute(this.database.db)).rows;

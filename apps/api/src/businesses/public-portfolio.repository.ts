@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type RawBuilder } from 'kysely';
 import { DatabaseService } from '../database/database.service';
+import { compactSearchColumn, compactSearchText } from '../database/search-whitespace';
 import { PUBLIC_BUSINESS_CONDITION } from './business.repository';
 import { publicListOrder, seoulRankingDay } from './public-list-order';
 
@@ -17,9 +18,10 @@ export class PublicPortfolioRepository {
   private where(filters:PortfolioSearch):RawBuilder<unknown> {
     const category=filters.category==='signs'?signsBusiness:sql`EXISTS (SELECT 1 FROM business_categories bc JOIN categories c ON c.idx=bc.category_idx WHERE bc.business_idx=b.idx AND c.code=${filters.category} AND c.status_code='active')`;
     const parts:RawBuilder<unknown>[]=[sql`p.visibility_status='published'`,sql`p.public_code IS NOT NULL`,PUBLIC_BUSINESS_CONDITION,category];
-    if(filters.keyword) {
-      const pattern=`%${escapeLike(filters.keyword)}%`;
-      parts.push(sql`(p.title LIKE ${pattern} ESCAPE '!' OR b.name LIKE ${pattern} ESCAPE '!')`);
+    const keyword = compactSearchText(filters.keyword);
+    if(keyword) {
+      const pattern=`%${escapeLike(keyword)}%`;
+      parts.push(sql`(${compactSearchColumn('p.title')} LIKE ${pattern} ESCAPE '!' OR ${compactSearchColumn('b.name')} LIKE ${pattern} ESCAPE '!')`);
     }
     const address=sql`COALESCE(NULLIF(p.customer_address,''),b.address)`;
     if(filters.region) parts.push(sql`${address} LIKE ${escapeLike(filters.region)+'%'} ESCAPE '!'`);
