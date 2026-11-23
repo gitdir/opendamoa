@@ -44,6 +44,39 @@
 
 .franchise-back:hover { background: var(--detail-surface); }
 
+.franchise-edit-actions { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 6px; }
+.franchise-edit-dialog {
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1rem;
+  border: 1px solid var(--detail-border);
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  overflow: auto;
+}
+.franchise-edit-dialog::backdrop { background: #101e3880; }
+.franchise-edit-dialog form, .franchise-edit-field { display: grid; gap: .45rem; }
+.franchise-edit-dialog form { gap: .9rem; }
+.franchise-edit-dialog h2 { font-size: var(--font-business-detail-section); }
+.franchise-edit-dialog small { display: block; color: var(--detail-muted); overflow-wrap: anywhere; }
+.franchise-edit-field input[type='url'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 .65rem;
+  border: 1px solid var(--detail-border);
+  border-radius: 8px;
+}
+.franchise-edit-logo { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: .75rem; }
+.franchise-edit-logo > :is(img, span) { width: 72px; height: 72px; border-radius: 8px; background: var(--detail-surface); }
+.franchise-edit-logo > img { object-fit: contain; }
+.franchise-edit-logo > span { display: grid; place-items: center; text-align: center; font-size: var(--font-business-detail-meta); color: var(--detail-muted); }
+.franchise-edit-dialog .franchise-edit-save { background: var(--detail-accent); border-color: var(--detail-accent); color: #fff; }
+.franchise-edit-error { color: var(--detail-accent); }
+
 .franchise-detail > .franchise-section {
   margin-top: 20px;
   padding: 14px;
@@ -119,6 +152,9 @@
   background: #f5f6f8;
   color: var(--detail-muted);
 }
+
+.franchise-brand-logo { display: block; width: 100%; height: 116px; padding: 6px; object-fit: contain; }
+.franchise-logo-fallback.has-brand-logo { box-sizing: border-box; border: 1px solid #e0e5ed; background: #fff; }
 
 .franchise-overview-summary, .franchise-overview-info {
   min-width: 0;
@@ -301,6 +337,7 @@
   .franchise-detail > .franchise-section { padding: 12px; }
   .franchise-detail > .franchise-overview { grid-template-columns: 52px minmax(0, 1fr); }
   .franchise-logo-fallback { min-height: 44px; margin-inline-end: 8px; }
+  .franchise-brand-logo { height: 44px; padding: 3px; }
   .franchise-logo-fallback svg { width: 24px; height: 24px; }
   .franchise-overview-summary { padding-inline-start: 8px; }
   .franchise-detail .franchise-overview-summary .franchise-facts,

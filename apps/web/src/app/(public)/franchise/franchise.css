@@ -76,6 +76,8 @@
   border-radius: .7rem; color: var(--catalog-red); background: #fff0f2;
 }
 .franchise-industry-icon svg { width: 1.65rem; height: 1.65rem; }
+.franchise-industry-icon img { width: 100%; height: 100%; padding: 3px; border-radius: inherit; object-fit: contain; }
+.franchise-industry-icon.has-brand-logo { box-sizing: border-box; border: 1px solid #e0e5ed; background: #fff; }
 .franchise-card-heading { min-width: 0; color: #101c36; }
 .franchise-card-heading h3 { line-height: 1.3; font-size: var(--font-business-name); }
 .franchise-card .franchise-card-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; margin: .3rem 0 0; color: #526078; font-size: var(--font-business-location); }

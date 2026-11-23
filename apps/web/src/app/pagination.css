@@ -6,5 +6,7 @@
 .site-pagination-arrow svg { display:block; width:18px; height:18px; flex-shrink:0; }
 .site-pagination-page.is-active { border-color:#f20b35; background:#f20b35; color:#fff; font-weight:700; }
 @media (hover:hover) and (pointer:fine) { .site-pagination-page:not(.is-active):hover { background:#f7faff; } }
+.site-pagination :is(a,button):is(.site-pagination-page,.site-pagination-arrow):is(:active,:has(> .site-pagination-pending)) { border-color:#f20b35; background:#f20b35; color:#fff; }
+.site-pagination-pending { display:none; }
 .site-pagination [aria-disabled="true"] { color:#aab6c8; border-color:#e8edf4; cursor:not-allowed; }
 @media (max-width:640px) { .site-pagination { gap:4px; font-size:14px; } .site-pagination-numbers { gap:4px; } .site-pagination-desktop { display:none; } .site-pagination-mobile { display:flex; } .site-pagination-arrow,.site-pagination-page { width:36px; height:36px; flex-basis:36px; } }

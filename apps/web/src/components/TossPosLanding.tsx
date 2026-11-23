@@ -16,9 +16,10 @@ export function TossPosLanding({ markup, onSuccess }: { markup: string; onSucces
     const form = container?.querySelector<HTMLFormElement>('form');
     const history = form?.querySelector<HTMLSelectElement>('[name="history"]');
     const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
-    const status = form?.querySelector<HTMLElement>('.odt-form-status');
+    const status = form?.querySelector<HTMLElement>('.odt-form-status:not(.odt-eligibility-notice)');
     if (!form || !history || !button || !status) return;
     const eligibilityFields = form.querySelector<HTMLElement>('.eligibility-fields');
+    const eligibilityNotice = form.querySelector<HTMLElement>('.odt-eligibility-notice');
 
     const numericInputs = [
       { input: form.querySelector<HTMLInputElement>('[name="businessNumber"]'), limit: 10 },
@@ -116,8 +117,12 @@ export function TossPosLanding({ markup, onSuccess }: { markup: string; onSucces
         });
       }
       button.disabled = experienced || submitting;
-      if (experienced) notice('현재 이벤트는 토스포스 이용경험이 없는 매장만 신청이 가능합니다.', 'error');
-      else if (status.dataset.state === 'error') status.hidden = true;
+      // 자격 안내는 일반 입력·제출 오류와 별도로 표시해 다른 필드를 변경해도 유지한다.
+      if (eligibilityNotice) {
+        eligibilityNotice.hidden = !experienced;
+        if (experienced) history.setAttribute('aria-describedby', eligibilityNotice.id);
+        else history.removeAttribute('aria-describedby');
+      }
     };
     const submit = async (event: SubmitEvent) => {
       event.preventDefault();

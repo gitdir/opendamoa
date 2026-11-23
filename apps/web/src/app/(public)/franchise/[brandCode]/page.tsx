@@ -4,8 +4,9 @@ import { notFound } from 'next/navigation';
 import { cache, Suspense, type ReactNode } from 'react';
 import { FranchiseListSkeleton } from '../../../../components/PublicSkeletons';
 import { getPublicApi, phoneHref, PublicApiError, websiteHref } from '../../../../lib/businessApi';
-import { FranchiseList, FranchiseStatisticsDisclaimer, type FranchiseQuery } from '../franchise-list';
+import { FranchiseList, FranchiseStatisticsDisclaimer, safeFranchiseLogoUrl, type FranchiseQuery } from '../franchise-list';
 import { formatNumber, won } from '../money';
+import { FranchiseEditDialog } from './FranchiseEditDialog';
 import './franchise-detail.css';
 
 type Props = { params: Promise<{ brandCode: string }>; searchParams: Promise<FranchiseQuery> };
@@ -47,6 +48,7 @@ type Detail = {
   operatingCosts: (Year & { items: Array<{ serial: string; category: string | null; recipient: string | null;
     amount: string | null; deadline: string | null; refundCondition: string | null; nonRefundReason: string | null }> }) | null;
   startupBurden: StartupBurden;
+  presentation?: { logoUrl: string | null; homepageUrl: string | null };
 };
 
 const source = {
@@ -120,7 +122,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function FranchiseDetailPage({ params, searchParams }: Props) {
   const { brandCode } = await params;
-  const { brand, storeStats, headquarters, operatingCosts, startupBurden: burden } = await load(brandCode);
+  const { brand, storeStats, headquarters, operatingCosts, startupBurden: burden, presentation } = await load(brandCode);
   const isAdmin = await isDetailAdmin();
   const query = await searchParams;
   const listParams = new URLSearchParams();
@@ -130,8 +132,9 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
   }
   const listing = `/franchise${listParams.size ? `?${listParams}` : ''}`;
   const count = (value: number | null) => value === null ? null : `${formatNumber.format(value)}개`;
-  const site = websiteHref(headquarters?.website);
+  const site = websiteHref(presentation?.homepageUrl ?? headquarters?.website);
   const safeSite = site && !new URL(site).username && !new URL(site).password ? site : null;
+  const logoUrl = safeFranchiseLogoUrl(presentation?.logoUrl);
   const phone = phoneHref(headquarters?.phone);
   const industry = [brand.industry, brand.subindustry].filter(Boolean).join(' · ');
   const storeCount = count(storeStats?.storeCount ?? null);
@@ -154,10 +157,15 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
     </nav>
     <div className="franchise-detail-heading">
       <h1>{brand.name}</h1>
-      <a className="franchise-back" href={listing}><DetailIcon name="list" size={16} /> 목록</a>
+      <div className="franchise-edit-actions">
+        {isAdmin && <FranchiseEditDialog key={brand.code} code={brand.code} homepageUrl={presentation?.homepageUrl ?? null} logoUrl={logoUrl} />}
+        <a className="franchise-back" href={listing}><DetailIcon name="list" size={16} /> 목록</a>
+      </div>
     </div>
     <section className="franchise-section franchise-overview" aria-labelledby="brand-summary">
-      <div className="franchise-logo-fallback" aria-hidden="true"><DetailIcon name="store" size={38} /></div>
+      <div className={logoUrl ? 'franchise-logo-fallback has-brand-logo' : 'franchise-logo-fallback'}>
+        {logoUrl ? <img className="franchise-brand-logo" src={logoUrl} alt={`${brand.name} 로고`} /> : <DetailIcon name="store" size={38} />}
+      </div>
       <div className="franchise-overview-summary">
         <SourceHeading id="brand-summary" title="브랜드 기본 정보" year={storeStats?.year} href={source.stores} isAdmin={isAdmin} />
         <dl className="franchise-facts">
@@ -208,6 +216,9 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
         ['상호', headquarters.name, 'user'], ['주소', [headquarters.address, headquarters.addressDetail].filter(Boolean).join(' ') || null, 'pin'],
         ['전화', phone ? <a href={phone}>{headquarters.phone}</a> : headquarters.phone, 'phone'], ['팩스', headquarters.fax, 'printer'],
         ['홈페이지', safeSite ? <a href={safeSite} rel="noopener noreferrer">{safeSite}</a> : null, 'globe'],
+      ]} />}
+      {!headquarters && safeSite && <Facts fields={[
+        ['홈페이지', <a href={safeSite} rel="noopener noreferrer">{safeSite}</a>, 'globe'],
       ]} />}
     </SourceSection>
     <SourceSection id="store-statistics" title="가맹점 현황" year={storeStats?.year} href={source.stores} isAdmin={isAdmin}>

@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
+const { mkdtemp, rmdir } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { parseEnv } = require('node:util');
@@ -9,6 +11,7 @@ const { FranchiseListingRepository } = require('../dist/franchise/franchise.modu
 const { FranchiseImportRepository } = require('../dist/cron/franchise/persistence/import-repository.js');
 const { FranchiseImportService } = require('../dist/cron/franchise/persistence/import-service.js');
 const { franchiseReportingYear } = require('../dist/cron/franchise/franchise-reporting-year.js');
+const { discardSiteAsset, readSiteAsset } = require('../dist/admin/settings/site-asset-storage.js');
 const code = (id, name) => Buffer.from(JSON.stringify([id, name])).toString('base64url');
 
 test('franchise listing hides current hidden identities and suppresses ambiguous statistics', async t => {
@@ -34,7 +37,7 @@ test('franchise listing hides current hidden identities and suppresses ambiguous
         jnghdqrtrs_mnno TEXT, majr_gds_nm TEXT, jng_biz_strt_date TEXT
       )`.execute(connection);
       for (const name of ['franchise_refresh_jobs', 'franchise_headquarters', 'franchise_operating_costs',
-        'franchise_brand_allotments', 'franchise_sync_logs']) {
+        'franchise_brand_allotments', 'franchise_sync_logs', 'franchise_brand_presentation']) {
         const { rows: [definition] } = await sql`SHOW CREATE TABLE ${sql.table(name)}`.execute(connection);
         await sql.raw(definition['Create Table'].replace('CREATE TABLE', 'CREATE TEMPORARY TABLE')).execute(connection);
       }
@@ -50,6 +53,7 @@ test('franchise listing hides current hidden identities and suppresses ambiguous
       const repository = new FranchiseListingRepository({ db: connection });
       const query = { q: '', industry: '', subindustry: '', minStores: 0, page: 1, sort: 'stores-desc' };
       const unique = await repository.list(query);
+      assert.equal(unique.items[0].logoUrl, null);
       assert.deepEqual(await repository.list({ ...query, q: sample.brand_nm.replace(/\s+/g, '') }), unique);
       assert.deepEqual(await repository.list({ ...query, q: Array.from(sample.brand_nm.trim()).join(' ') }), unique);
       assert.equal(unique.pagination.total, 1);
@@ -58,6 +62,31 @@ test('franchise listing hides current hidden identities and suppresses ambiguous
       assert.ok(!(await repository.industries()).some(row => row.industry === '숨김 업종'));
       const brandCode = unique.items[0].brandCode;
       const detail = await repository.detail(brandCode);
+      assert.deepEqual(detail.presentation, { logoUrl: null, homepageUrl: null });
+      await assert.rejects(repository.savePresentation(brandCode, 'javascript:alert(1)'), { status: 400 });
+      const storage = await mkdtemp(join(tmpdir(), 'opendamoa-franchise-logo-'));
+      const previousAssetRoot = process.env.SITE_ASSET_STORAGE_ROOT;
+      process.env.SITE_ASSET_STORAGE_ROOT = storage;
+      let logoUrl;
+      try {
+        const buffer = readFileSync(join(__dirname, '../../../docs/ui/franchise-list-card.png'));
+        await repository.savePresentation(brandCode, 'https://override.example/',
+          { buffer, size: buffer.length, originalname: 'logo.png', mimetype: 'image/png' });
+        logoUrl = (await repository.detail(brandCode)).presentation.logoUrl;
+        assert.equal((await repository.list(query)).items[0].logoUrl, logoUrl);
+        assert.deepEqual((await readSiteAsset(logoUrl.split('/').pop())).buffer, buffer);
+        await sql`UPDATE franchise_headquarters SET hmpg_urladr='https://source.example/' WHERE reporting_year='2026'`.execute(connection);
+        const afterRefresh = await repository.detail(brandCode);
+        assert.equal(afterRefresh.headquarters.website, 'https://source.example/');
+        assert.deepEqual(afterRefresh.presentation, { logoUrl, homepageUrl: 'https://override.example/' });
+        await repository.savePresentation(brandCode, '');
+        assert.deepEqual((await repository.detail(brandCode)).presentation, { logoUrl, homepageUrl: null });
+      } finally {
+        await discardSiteAsset(logoUrl);
+        if (previousAssetRoot === undefined) delete process.env.SITE_ASSET_STORAGE_ROOT;
+        else process.env.SITE_ASSET_STORAGE_ROOT = previousAssetRoot;
+        await rmdir(storage);
+      }
       assert.equal(detail.brand.year, '2026');
       assert.equal(detail.storeStats.storeCount, Number(sample.frcs_cnt));
       assert.equal(detail.headquarters.name, '테스트 본부');

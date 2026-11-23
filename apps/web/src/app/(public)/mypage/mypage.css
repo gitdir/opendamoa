@@ -30,6 +30,11 @@
 .mypage-form input,.mypage-form select { box-sizing:border-box; width:100%; height:40px; padding:0 15px; border:1px solid #dce4ee; border-radius:8px; outline:0; background:#fff; color:var(--mypage-navy); font-size:14px; }
 .mypage-form input:focus { border-color:#8298bb; box-shadow:0 0 0 3px #eaf0f8; }
 .mypage-form input.mypage-readonly { background:#f3f5f8; color:#7d8aa1; }
+.mypage-form .signup-email-verification { margin-top:20px; }
+.mypage-form .signup-email-label { margin-bottom:0; }
+.mypage-form .signup-email-row input { flex:1 1 auto; }
+.mypage-form .signup-email-row button { box-sizing:border-box; height:40px; min-height:0; }
+@media (max-width:400px) { .mypage-form .signup-email-row input { flex:none; } }
 .mypage-form small { margin-top:7px; color:#8290a4; font-size:12px; }
 .mypage-form-actions { display:flex; gap:10px; margin-top:30px; }
 .mypage-primary,.mypage-secondary { display:inline-flex; box-sizing:border-box; height:40px; align-items:center; justify-content:center; padding:0 21px; border-radius:7px; font-size:14px; font-weight:700; text-decoration:none; }

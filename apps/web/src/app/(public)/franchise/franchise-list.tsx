@@ -12,13 +12,19 @@ export function FranchiseStatisticsDisclaimer({ children }: { children: React.Re
 type Industry = { industry: string; subindustry: string | null };
 type Brand = {
   brandCode: string; brandName: string; corporation: string | null; industry: string | null;
+  logoUrl?: string | null;
   subindustry: string | null; brandYear: string; storeCount: number | null; storeYear: string | null;
   startupBurdenWon: string | null; startupBurdenYear: string | null; averageSalesThousandWon: string | null;
 };
+
+export function safeFranchiseLogoUrl(url: string | null | undefined) {
+  return url && /^\/site-assets\/[a-f0-9]{48}\.(png|jpg|webp)$/.test(url) ? url : null;
+}
 type Listing = { items: Brand[]; pagination: { page: number; total: number; totalPages: number } };
 
 // Lucide 윤곽 아이콘 경로를 사용해 별도 이미지나 라이브러리 없이 분류를 표시한다.
 const iconPaths = {
+  categories: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   utensils: 'M3 2v7a4 4 0 0 0 8 0V2M7 2v20M21 2c-3 2-5 5-5 9v2h5M21 2v20',
   coffee: 'M10 2v2M14 2v2M6 2v2M3 20h18M4 7h14v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4ZM18 8h2a2 2 0 0 1 0 4h-2',
   store: 'M3 9l2-5h14l2 5M3 9h18v3a2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-2-2V9ZM5 14v6h14v-6',
@@ -119,7 +125,7 @@ export async function FranchiseList({ query: raw, currentCode }: { query: Franch
   const heading = <h2 id="franchise-results">브랜드 목록{results && <span> {formatNumber.format(results.pagination.total)}개</span>}</h2>;
   return <section className="franchise-catalog" aria-labelledby="franchise-results">
     <form action={pathname} method="get" className="franchise-filters" aria-label="프랜차이즈 검색 조건">
-      <label>업종<FilterControl icon="utensils" select><select name="sector" defaultValue={selectedSector}>
+      <label>업종<FilterControl icon="categories" select><select name="sector" defaultValue={selectedSector}>
         <option value="">전체 업종</option>
         {[...groups].map(([industry, subs]) => <optgroup label={industry} key={industry}>
           <option value={sectorValue(industry)}>{industry} 전체</option>
@@ -155,11 +161,16 @@ export async function FranchiseList({ query: raw, currentCode }: { query: Franch
 
 function CatalogCard({ brand, suffix, current }: { brand: Brand; suffix: string; current: boolean }) {
   const titleId = `franchise-card-${brand.brandCode}`;
+  const logoUrl = safeFranchiseLogoUrl(brand.logoUrl);
   return <li className={current ? 'franchise-card is-current' : 'franchise-card'}>
     <a className="franchise-card-link" href={`/franchise/${brand.brandCode}${suffix}`}
       aria-labelledby={titleId} aria-current={current ? 'page' : undefined}>
       <div className="franchise-card-header">
-        <span className="franchise-industry-icon"><CatalogIcon name={industryIcon(brand)} /></span>
+        <span className={logoUrl ? 'franchise-industry-icon has-brand-logo' : 'franchise-industry-icon'}>
+          {logoUrl
+            ? <img src={logoUrl} alt="" loading="lazy" />
+            : <CatalogIcon name={industryIcon(brand)} />}
+        </span>
         <div className="franchise-card-heading">
           <h3 id={titleId}>{brand.brandName}</h3>
           <p className="franchise-card-meta">

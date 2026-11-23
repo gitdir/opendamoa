@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 
 export function paginationItems(page: number, totalPages: number, windowSize = 9): number[] {
   if (!Number.isFinite(totalPages) || totalPages < 1) return [];
@@ -15,6 +15,11 @@ function DoubleChevron({ direction }: { direction: 'left' | 'right' }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     {direction === 'left' ? <><path d="m11 17-5-5 5-5" /><path d="m18 17-5-5 5-5" /></> : <><path d="m6 7 5 5-5 5" /><path d="m13 7 5 5-5 5" /></>}
   </svg>;
+}
+
+function PendingPageLink() {
+  const { pending } = useLinkStatus();
+  return pending ? <span aria-hidden="true" className="site-pagination-pending" /> : null;
 }
 
 type PaginationProps = { page: number; totalPages: number; ariaLabel?: string } & (
@@ -35,7 +40,7 @@ export function Pagination({ page, totalPages, ariaLabel = '페이지 이동', .
   };
   const control = (number: number, className: string, label: string, content: React.ReactNode) => navigation.onPageChange
     ? <button type="button" className={className} aria-label={label} onClick={() => navigation.onPageChange(number)}>{content}</button>
-    : <Link href={href(number)} className={className} aria-label={label}>{content}</Link>;
+    : <Link href={href(number)} className={className} aria-label={label}>{content}<PendingPageLink /></Link>;
   const numbers = (windowSize: number) => paginationItems(currentPage, totalPages, windowSize).map(number => number === currentPage
     ? <span key={number} aria-current="page" className="site-pagination-page is-active">{number}</span>
     : <span key={number} className="site-pagination-control">{control(number, 'site-pagination-page', `${number}페이지`, number)}</span>);

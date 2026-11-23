@@ -1,6 +1,10 @@
-import { BadRequestException, Controller, Get, Injectable, Module, NotFoundException, Param, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service';
+import { AdminModule } from '../admin/admin.module';
+import { AdminGuard } from '../admin/auth/admin.guard';
+import { discardSiteAsset, saveSiteAsset, type SiteAssetFile } from '../admin/settings/site-asset-storage';
 import { compactSearchColumn, compactSearchText } from '../database/search-whitespace';
 import { franchiseReportingYear } from '../cron/franchise/franchise-reporting-year';
 
@@ -208,6 +212,40 @@ const detailStatistics = sql`
 export class FranchiseListingRepository {
   constructor(private readonly database: DatabaseService) {}
 
+  private async presentation(code: string) {
+    const { rows: [row] } = await sql<{ logoUrl: string | null; homepageUrl: string | null }>`
+      SELECT logo_url AS logoUrl, homepage_url AS homepageUrl FROM franchise_brand_presentation WHERE brand_code = ${code}
+    `.execute(this.database.db);
+    return row ?? { logoUrl: null, homepageUrl: null };
+  }
+
+  async savePresentation(code: string, homepage: unknown, image?: SiteAssetFile) {
+    if (typeof homepage !== 'string' || homepage.length > 2048) throw new BadRequestException('홈페이지 주소를 확인해 주세요.');
+    const text = homepage.trim();
+    let url: URL | undefined;
+    if (text) {
+      try { url = new URL(text); } catch { throw new BadRequestException('http:// 또는 https://로 시작하는 주소를 입력해 주세요.'); }
+      if (!/^https?:\/\//i.test(text) || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.href.length > 2048) {
+        throw new BadRequestException('홈페이지 주소를 확인해 주세요.');
+      }
+    }
+    await this.detailSource(code);
+    const logoUrl = image ? await saveSiteAsset(image, 'og') : null;
+    const homepageUrl = url?.href ?? null;
+    try {
+      // 연도별 원본과 분리해 새 공시가 들어와도 관리자 표시값을 유지한다.
+      await sql`
+        INSERT INTO franchise_brand_presentation (brand_code, logo_url, homepage_url)
+        VALUES (${code}, ${logoUrl}, ${homepageUrl})
+        ON DUPLICATE KEY UPDATE logo_url = COALESCE(${logoUrl}, logo_url), homepage_url = ${homepageUrl}
+      `.execute(this.database.db);
+    } catch (error) {
+      if (logoUrl) await discardSiteAsset(logoUrl);
+      throw error;
+    }
+    return { saved: true };
+  }
+
   async list(query: ReturnType<typeof parseQuery>) {
     const { q, industry, subindustry, minStores, sort } = query;
     const burdenSort = sort === 'startup-asc' || sort === 'startup-desc';
@@ -276,10 +314,20 @@ export class FranchiseListingRepository {
       const stats = new Map(display.map(row => [row.brand_idx, row]));
       for (const row of items) Object.assign(row, stats.get(row.brand_idx));
     }
+    const codes = items.map(row => brandCode(row.brand_mnno, row.brand_nm));
+    const logos = new Map<string, string>();
+    if (codes.length) {
+      // 페이지가 확정된 뒤 공개 식별값으로 로고를 한 번에 조회한다.
+      const { rows: assets } = await sql<{ code: string; logoUrl: string }>`
+        SELECT CONVERT(brand_code USING ascii) AS code, logo_url AS logoUrl
+        FROM franchise_brand_presentation WHERE brand_code IN (${sql.join(codes)}) AND logo_url IS NOT NULL
+      `.execute(this.database.db);
+      for (const asset of assets) logos.set(asset.code, asset.logoUrl);
+    }
     return {
-      items: items.map(row => ({
+      items: items.map((row, index) => ({
         // 내부 PK 없이 정확한 원본 식별쌍을 가역 인코딩해 URL 충돌과 해시 충돌을 피한다.
-        brandCode: brandCode(row.brand_mnno, row.brand_nm),
+        brandCode: codes[index], logoUrl: logos.get(codes[index]) ?? null,
         brandName: row.brand_nm, corporation: row.corp_nm, industry: row.induty_lclas_nm,
         subindustry: row.induty_mlsfc_nm, brandYear: row.reporting_year,
         storeCount: row.store_count === null ? null : Number(row.store_count),
@@ -324,7 +372,7 @@ export class FranchiseListingRepository {
     const db = this.database.db;
     const currentYear = franchiseReportingYear();
     const expensesYear = await this.operatingYear(brand, currentYear);
-    const [headquarters, operating, burdens] = await Promise.all([
+    const [headquarters, operating, burdens, presentation] = await Promise.all([
       headquartersId ? sql`
         SELECT reporting_year AS year, jnghdqrtrs_conm_nm AS name, lctn_addr AS address,
           lctn_daddr AS addressDetail, jnghdqrtrs_rprs_telno AS phone,
@@ -340,6 +388,7 @@ export class FranchiseListingRepository {
           AND BINARY jnghdqrtrs_mnno = BINARY ${headquartersId} ORDER BY bnd_ct_sn
       `.execute(db) : null,
       this.selectBurdens([brand], currentYear),
+      this.presentation(code),
     ]);
     const selected = burdens.get(brand.brand_idx);
     const allotment = selected?.allotment ?? null;
@@ -352,6 +401,7 @@ export class FranchiseListingRepository {
       operatingCosts: operating?.rows.length ? { year: expensesYear, items: operating.rows } : null,
       allotments: allotment,
       startupBurden: burden,
+      presentation,
     };
   }
 
@@ -429,5 +479,17 @@ class FranchiseListingController {
 
 }
 
-@Module({ controllers: [FranchiseListingController], providers: [FranchiseListingRepository] })
+@Controller('admin/franchise')
+@UseGuards(AdminGuard)
+class FranchisePresentationController {
+  constructor(private readonly repository: FranchiseListingRepository) {}
+
+  @Put(':brandCode/presentation')
+  @UseInterceptors(FileInterceptor('logo', { limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 1, fieldSize: 8192 } }))
+  save(@Param('brandCode') code: string, @Body('homepageUrl') url: unknown, @UploadedFile() logo?: SiteAssetFile) {
+    return this.repository.savePresentation(code, url, logo);
+  }
+}
+
+@Module({ imports: [AdminModule], controllers: [FranchiseListingController, FranchisePresentationController], providers: [FranchiseListingRepository] })
 export class FranchiseListingModule {}
