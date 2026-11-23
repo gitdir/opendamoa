@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Injectable, Module, NotFoundException, Param, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Injectable, Module, NotFoundException, Param, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service';
@@ -483,6 +483,25 @@ class FranchiseListingController {
 @UseGuards(AdminGuard)
 class FranchisePresentationController {
   constructor(private readonly repository: FranchiseListingRepository) {}
+
+  @Get(':brandCode/editor')
+  @Header('Cache-Control', 'private, no-store')
+  async editor(@Param('brandCode') code: string) {
+    const { startupBurden } = await this.repository.detail(code);
+    const stores = 'https://www.data.go.kr/data/15110241/openapi.do';
+    return {
+      sources: {
+        'brand-summary': { href: stores, tables: ['franchise_brands', 'franchise_store_stats', 'franchise_headquarters'] },
+        'store-statistics': { href: stores, tables: ['franchise_brands', 'franchise_store_stats'] },
+        'startup-costs': { href: 'https://www.data.go.kr/data/15110265/openapi.do', tables: ['franchise_brands', 'franchise_startup_costs'] },
+        allotments: { href: 'https://www.data.go.kr/data/15125475/openapi.do', tables: ['franchise_brand_allotments'] },
+        headquarters: { href: 'https://www.data.go.kr/data/15125450/openapi.do', tables: ['franchise_headquarters'] },
+        'operating-costs': { href: 'https://www.data.go.kr/data/15125483/openapi.do', tables: ['franchise_operating_costs'] },
+      },
+      originalUnit: startupBurden.originalUnit,
+      originals: Object.fromEntries(Object.entries(startupBurden.details).map(([key, value]) => [key, value.original])),
+    };
+  }
 
   @Put(':brandCode/presentation')
   @UseInterceptors(FileInterceptor('logo', { limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 1, fieldSize: 8192 } }))

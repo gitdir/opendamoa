@@ -1,32 +1,16 @@
 import type { Metadata } from 'next';
-import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { cache, Suspense, type ReactNode } from 'react';
 import { FranchiseListSkeleton } from '../../../../components/PublicSkeletons';
 import { getPublicApi, phoneHref, PublicApiError, websiteHref } from '../../../../lib/businessApi';
 import { FranchiseList, FranchiseStatisticsDisclaimer, safeFranchiseLogoUrl, type FranchiseQuery } from '../franchise-list';
 import { formatNumber, won } from '../money';
-import { FranchiseEditDialog } from './FranchiseEditDialog';
+import { FranchiseAdminDetails, FranchiseAdminEdit, FranchiseOriginal, FranchiseSourceNote } from './FranchiseAdminDetails';
 import './franchise-detail.css';
 
 type Props = { params: Promise<{ brandCode: string }>; searchParams: Promise<FranchiseQuery> };
 type Year = { year: string };
 
-async function isDetailAdmin() {
-  const session = (await cookies()).get('opendamoa_account_session');
-  if (!session || !/^[A-Za-z0-9_-]{43}$/.test(session.value)) return false;
-  try {
-    const response = await fetch(`${process.env.API_URL ?? 'http://localhost:3001'}/admin/auth/me`, {
-      headers: { cookie: `${session.name}=${session.value}` },
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(3000),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
 type Amounts = Record<'franchiseFee' | 'educationFee' | 'deposit' | 'otherFees' | 'total', string | null>;
 type BurdenCard = { label: string; won: string | null };
 type StartupBurden = {
@@ -51,13 +35,6 @@ type Detail = {
   presentation?: { logoUrl: string | null; homepageUrl: string | null };
 };
 
-const source = {
-  stores: 'https://www.data.go.kr/data/15110241/openapi.do',
-  startup: 'https://www.data.go.kr/data/15110265/openapi.do',
-  allotments: 'https://www.data.go.kr/data/15125475/openapi.do',
-  headquarters: 'https://www.data.go.kr/data/15125450/openapi.do',
-  operations: 'https://www.data.go.kr/data/15125483/openapi.do',
-};
 const iconPaths = {
   info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0zM12 11v5m0-8h.01',
   moneyBag: 'm9 8-2-5 5 1 5-1-2 5m-6 0c-2 2-6 6-6 10 0 3 4 4 9 4s9-1 9-4c0-4-4-8-6-10H9zm0 4 1.5 6 1.5-5 1.5 5 1.5-6m-7 3h8',
@@ -123,7 +100,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function FranchiseDetailPage({ params, searchParams }: Props) {
   const { brandCode } = await params;
   const { brand, storeStats, headquarters, operatingCosts, startupBurden: burden, presentation } = await load(brandCode);
-  const isAdmin = await isDetailAdmin();
   const query = await searchParams;
   const listParams = new URLSearchParams();
   for (const key of ['q', 'sector', 'minStores', 'sort', 'page']) {
@@ -142,15 +118,13 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
   const monthlySales = estimatedMonthlySales(storeStats?.averageSalesThousandWon ?? null);
   const burdenValue = (value: string) => `${formatNumber.format(BigInt(value))}원`;
   const burdenSource = {
-    year: burden.year ?? undefined, attribution: burden.attribution.name, isAdmin,
-    href: burden.attribution.dataset === 'allotment' ? source.allotments
-      : burden.attribution.dataset === 'startup_stats' ? source.startup : undefined,
-    tables: burden.attribution.dataset === 'startup_stats' ? sectionTables['startup-costs']
-      : burden.attribution.dataset === 'allotment' ? sectionTables.allotments : [],
+    year: burden.year ?? undefined, attribution: burden.attribution.name,
+    source: burden.attribution.dataset === 'allotment' ? 'allotments'
+      : burden.attribution.dataset === 'startup_stats' ? 'startup-costs' : null,
   };
 
   const currentYear = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric' }).format(new Date()));
-  return <main className="franchise-page franchise-detail">
+  return <FranchiseAdminDetails key={brand.code} code={brand.code}><main className="franchise-page franchise-detail">
     <nav className="franchise-breadcrumb" aria-label="현재 위치">
       <a href="/">홈</a><span aria-hidden="true"> / </span><a href={listing}>프랜차이즈</a>
       <span aria-hidden="true"> / </span><span aria-current="page">{brand.name}</span>
@@ -158,7 +132,7 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
     <div className="franchise-detail-heading">
       <h1>{brand.name}</h1>
       <div className="franchise-edit-actions">
-        {isAdmin && <FranchiseEditDialog key={brand.code} code={brand.code} homepageUrl={presentation?.homepageUrl ?? null} logoUrl={logoUrl} />}
+        <FranchiseAdminEdit code={brand.code} homepageUrl={presentation?.homepageUrl ?? null} logoUrl={logoUrl} />
         <a className="franchise-back" href={listing}><DetailIcon name="list" size={16} /> 목록</a>
       </div>
     </div>
@@ -167,7 +141,7 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
         {logoUrl ? <img className="franchise-brand-logo" src={logoUrl} alt={`${brand.name} 로고`} /> : <DetailIcon name="store" size={38} />}
       </div>
       <div className="franchise-overview-summary">
-        <SourceHeading id="brand-summary" title="브랜드 기본 정보" year={storeStats?.year} href={source.stores} isAdmin={isAdmin} />
+        <SourceHeading id="brand-summary" title="브랜드 기본 정보" year={storeStats?.year} />
         <dl className="franchise-facts">
           <OverviewMetric label="가맹점 수" value={storeCount} icon="store" />
           <OverviewMetric label="가맹점 연평균 매출" value={averageSales} icon="chart" />
@@ -201,17 +175,16 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
     </section>
     <SourceSection id="allotments" title="창업 예상 부담금 (상세)" {...burdenSource}>
       {burden.kind !== 'none' && <>
-        {isAdmin && burden.originalUnit && <p className="franchise-source">원문 단위 {burden.originalUnit}</p>}
+        <FranchiseOriginal />
         <Facts fields={feeLabels.map(([key, label, Icon]) => {
-          const { amount, original } = burden.details[key];
+          const { amount } = burden.details[key];
           if (!amount) return [label, <MissingCost />, Icon];
           return [label, <>{burdenValue(amount.minimumWon)}
-            {amount.maximumWon !== null && ` ~ ${burdenValue(amount.maximumWon)}`}{isAdmin && original !== null &&
-            <small className="franchise-original">원문 {original}</small>}</>, Icon];
+            {amount.maximumWon !== null && ` ~ ${burdenValue(amount.maximumWon)}`}<FranchiseOriginal field={key} /></>, Icon];
         })} />
       </>}
     </SourceSection>
-    <SourceSection id="headquarters" title="가맹본부 정보" year={headquarters?.year} href={source.headquarters} isAdmin={isAdmin}>
+    <SourceSection id="headquarters" title="가맹본부 정보" year={headquarters?.year}>
       {headquarters && <Facts fields={[
         ['상호', headquarters.name, 'user'], ['주소', [headquarters.address, headquarters.addressDetail].filter(Boolean).join(' ') || null, 'pin'],
         ['전화', phone ? <a href={phone}>{headquarters.phone}</a> : headquarters.phone, 'phone'], ['팩스', headquarters.fax, 'printer'],
@@ -221,7 +194,7 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
         ['홈페이지', <a href={safeSite} rel="noopener noreferrer">{safeSite}</a>, 'globe'],
       ]} />}
     </SourceSection>
-    <SourceSection id="store-statistics" title="가맹점 현황" year={storeStats?.year} href={source.stores} isAdmin={isAdmin}>
+    <SourceSection id="store-statistics" title="가맹점 현황" year={storeStats?.year}>
       {storeStats && <Facts fields={[
         ['가맹점 수', storeCount, 'store'], ['신규 등록', count(storeStats.newStores), 'add'],
         ['계약 종료', count(storeStats.contractEndings), 'file'], ['계약 해지', count(storeStats.contractCancellations), 'cancel'],
@@ -229,7 +202,7 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
         ['면적 단위 평균 매출', won(storeStats.areaSalesThousandWon), 'layers'],
       ]} />}
     </SourceSection>
-    <SourceSection id="operating-costs" title="영업 중 부담금" year={operatingCosts?.year} href={source.operations} isAdmin={isAdmin}>
+    <SourceSection id="operating-costs" title="영업 중 부담금" year={operatingCosts?.year}>
       {operatingCosts && operatingCosts.items.length > 0 && <ul className="franchise-expenses">{operatingCosts.items.map(item => <li key={item.serial}>
         <h3>{item.category || '비용 구분 미공개'}</h3>
         <Facts fields={[
@@ -250,22 +223,10 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
     <Suspense fallback={<FranchiseListSkeleton />}>
       <FranchiseList query={query} currentCode={brand.code} />
     </Suspense>
-  </main>;
+  </main></FranchiseAdminDetails>;
 }
 
-// 카드에 표시되는 원본 테이블과 통계 매칭에 쓰이는 브랜드 테이블을 함께 표시한다.
-const sectionTables = {
-  'brand-summary': ['franchise_brands', 'franchise_store_stats', 'franchise_headquarters'],
-  'startup-guide': ['franchise_brand_allotments'],
-  'store-statistics': ['franchise_brands', 'franchise_store_stats'],
-  'startup-costs': ['franchise_brands', 'franchise_startup_costs'],
-  allotments: ['franchise_brand_allotments'],
-  headquarters: ['franchise_headquarters'],
-  'operating-costs': ['franchise_operating_costs'],
-} as const;
-
-type SourceHeadingProps = { id: keyof typeof sectionTables; title: string; year?: string; href?: string;
-  isAdmin: boolean; attribution?: string; tables?: readonly string[] };
+type SourceHeadingProps = { id: string; title: string; year?: string; attribution?: string; source?: string | null };
 
 function SourceSection({ children, ...heading }: SourceHeadingProps & { children: ReactNode }) {
   return <section className="franchise-section" aria-labelledby={heading.id}>
@@ -274,19 +235,12 @@ function SourceSection({ children, ...heading }: SourceHeadingProps & { children
   </section>;
 }
 
-function SourceHeading({ id, title, tables = sectionTables[id], ...sourceNote }: SourceHeadingProps) {
+function SourceHeading({ id, title, year, attribution = '공정거래위원회', source = id === 'startup-guide' ? undefined : id }: SourceHeadingProps) {
+  const label = year ? `${year}년 · ${attribution}` : attribution;
   return <div className="franchise-section-heading">
     <h2 id={id}>{title}</h2>
-    <SourceNote {...sourceNote} tables={tables} />
+    <FranchiseSourceNote label={label} source={source ?? undefined} />
   </div>;
-}
-
-function SourceNote({ href, year, isAdmin, tables, attribution = '공정거래위원회' }: Pick<SourceHeadingProps, 'href' | 'year' | 'isAdmin' | 'attribution'> & { tables: readonly string[] }) {
-  const label = year ? `${year}년 · ${attribution}` : attribution;
-  return <p className="franchise-source">{isAdmin && href
-    ? <><a href={href} target="_blank" rel="noopener noreferrer">{label}</a>
-      <span className="franchise-source-tables"> · {tables.join(', ')}</span></>
-    : label}</p>;
 }
 
 function MissingCost() {
