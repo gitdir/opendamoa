@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Skeleton, SkeletonRegion } from '../../components/Skeleton';
 import { useEffect, useState } from 'react';
 import './dashboard.css';
 
@@ -50,7 +51,7 @@ export function AdminDashboard() {
   const currentDate = data?.date ? new Date(`${data.date}T00:00:00+09:00`).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'}) : '';
   const activity = data?.activity;
   const operations = data?.businesses;
-  return <div className="admin-operations-dashboard"><header className="dashboard-heading"><div><h2>대시보드</h2><p>오픈다모아 운영 현황을 한눈에 확인할 수 있습니다.</p></div><span>{currentDate || '한국 시간 기준'}</span></header>{error&&<Unavailable retry={reload} />}{!data&&!error&&<div className="dashboard-loading" role="status">운영 현황을 불러오는 중입니다.</div>}{data&&<>
+  return <div className="admin-operations-dashboard"><header className="dashboard-heading"><div><h2>대시보드</h2><p>오픈다모아 운영 현황을 한눈에 확인할 수 있습니다.</p></div><span>{currentDate || '한국 시간 기준'}</span></header>{error&&<Unavailable retry={reload} />}{!data&&!error&&<SkeletonRegion label="운영 현황을 불러오는 중입니다."><div className="dashboard-pending-grid">{pendingCards.map(card => <div key={card.href} className="dashboard-pending-card skeleton-lines"><Skeleton className="skeleton-short" /><Skeleton className="skeleton-title" /><Skeleton /></div>)}</div></SkeletonRegion>}{data&&<>
     <section><h3>처리 대기 현황</h3>{data.pending ? <div className="dashboard-pending-grid">{pendingCards.map(card=><Link key={card.key} href={card.href} className="dashboard-pending-card"><span>{card.label}</span><strong>{number(data.pending![card.key])}</strong><small>관리 화면으로 이동 →</small></Link>)}</div> : <Unavailable retry={reload} />}</section>
     <section><div className="dashboard-section-heading"><h3>방문 현황</h3><Link href="/odadmin/stats">자세한 통계 보기 →</Link></div>{data.visitors ? <><div className="dashboard-metrics">{[['오늘 순방문자 (UV)',data.visitors.today.uv],['오늘 페이지뷰 (PV)',data.visitors.today.pv],['최근 7일 순방문자 (UV)',data.visitors.last7Days.uv],['최근 7일 페이지뷰 (PV)',data.visitors.last7Days.pv]].map(([label,value])=><div key={String(label)} className="dashboard-metric"><span>{label}</span><strong>{number(Number(value))}</strong></div>)}</div><div className="dashboard-chart-panel"><h4>최근 7일 방문 추이</h4><VisitorsChart days={data.visitors.daily} /></div><p className="dashboard-note">7일 UV는 기간 전체에서 중복을 제거한 방문자 수입니다. 현재 활성 관리자 세션의 새 방문은 기록되지 않습니다. 과거 수집분에는 관리자 여부가 남아 있지 않습니다.</p></> : <Unavailable retry={reload} />}</section>
     <section><h3>오늘의 활동</h3>{activity ? <div className="dashboard-metrics">{[['오늘 신규 회원가입',activity.members,`일반 ${number(activity.members.general)} · 사업자 ${number(activity.members.business)}`],['오늘 업체 등록 신청',activity.businessApplications,''],['오늘 토스 POS 상담 신청',activity.tossPos,''],['오늘 업체 전화문의 클릭',activity.phoneClicks,'']].map(([label,pair,extra])=><div key={String(label)} className="dashboard-metric"><span>{String(label)}</span><strong>{number((pair as Pair).today)}</strong><small>어제 {number((pair as Pair).yesterday)}{extra ? ` · ${extra}` : ''}</small></div>)}</div> : <Unavailable retry={reload} />}</section>

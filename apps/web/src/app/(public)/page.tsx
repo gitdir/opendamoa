@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import { BusinessSection } from '../../components/BusinessSection';
+import { BusinessGridSkeleton, BusinessSearchSkeleton } from '../../components/PublicSkeletons';
 import { HomeBusinessSearch } from '../../components/HomeBusinessSearch';
 import { RollingHero } from '../../components/RollingHero';
 import { HomeStructuredData } from '../../components/PublicStructuredData';
@@ -6,7 +8,20 @@ import { getPublicApi, toBusiness, type ApiCategory, type BusinessPage } from '.
 
 export const metadata = { alternates: { canonical: '/' } };
 
-export default async function Home() {
+export default function Home() {
+  return <main className="home-main">
+    <HomeStructuredData />
+    <RollingHero />
+    <Suspense fallback={<>
+      <BusinessSearchSkeleton />
+      <BusinessGridSkeleton />
+    </>}>
+      <HomeDirectory />
+    </Suspense>
+  </main>;
+}
+
+async function HomeDirectory() {
   type Menu = { groupCode: string; targetType: string; categoryIdx: number | null; parentIdx: number | null };
   type HomeMenu = { idx: number; label: string; categoryIdx: number | null; categoryCode: string | null; href: string };
   type Region = { code: string; name: string; displayName: string; districts: string[] };
@@ -31,10 +46,8 @@ export default async function Home() {
     }));
   } catch { error = true; }
 
-  return <main className="home-main">
-    <HomeStructuredData />
-    <RollingHero />
+  return <>
     <HomeBusinessSearch categories={searchCategories} regions={regions} />
     {error ? <p className="results-empty" role="status">업체 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p> : homeSections.map(section => <BusinessSection key={section.idx} title={section.title} businesses={section.businesses} viewAllHref={section.href} />)}
-  </main>;
+  </>;
 }

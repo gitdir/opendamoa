@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { SkeletonFields, SkeletonRegion } from '../../components/Skeleton';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 type Plan = { periodMonths: number; originalPrice: number; discountAmount: number; finalAmount: number };
@@ -50,7 +51,10 @@ export function AdminPaidSettings() {
       <h2>유료업체 설정</h2>
       <p>입금 계좌와 기간별 금액을 설정합니다.</p>
     </div>
-    {!form ? <p role="status">{message || '설정을 불러오는 중입니다.'}</p> : <form onSubmit={save}>
+    {!form ? message ? <p role="status">{message}</p> : <SkeletonRegion label="설정을 불러오는 중입니다.">
+      <div className="admin-paid-settings-group"><div className="admin-paid-settings-grid"><SkeletonFields /></div></div>
+      <div className="admin-paid-settings-group"><SkeletonFields count={1} /></div>
+    </SkeletonRegion> : <form onSubmit={save}>
       <div className="admin-paid-settings-group">
         <h3>입금 계좌</h3>
         <div className="admin-paid-settings-grid">

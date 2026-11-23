@@ -1,5 +1,7 @@
 ﻿import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { BusinessGridSkeleton } from '../../../../components/PublicSkeletons';
 import { BusinessDetailTracker } from '../../../../components/BusinessDetailTracker';
 import { BusinessDescription } from '../../../../components/BusinessDescription';
 import { BusinessDetailUtility } from '../../../../components/BusinessDetailUtility';
@@ -42,8 +44,8 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
     : businessCategory === 'pos' ? { name: 'POS · 키오스크', path: '/pos' }
       : rootCategory ? { name: rootCategory.name, path: `/categories/${rootCategory.code}` } : null;
   const portfolioCategory = businessCategory === 'signs' || businessCategory === 'pos' ? businessCategory : null;
+  const listData = getPublicApi<BusinessPage>(listContext.apiPath).catch(() => null);
   const portfolios = portfolioCategory ? await getPublicApi<PortfolioThumbnail[]>(`/portfolios/business/${code}/gallery?category=${portfolioCategory}`).catch(() => []) : [];
-  const listData = await getPublicApi<BusinessPage>(listContext.apiPath).catch(() => null);
   const images = (business.images ?? []).filter(image => safeImageUrl(image.url));
   const representative = safeImageUrl(business.representativeImage?.url) ?? safeImageUrl(images[0]?.url);
   const orderedImages = [business.representativeImage, ...images].filter((image): image is NonNullable<typeof image> => Boolean(image && safeImageUrl(image.url)));
@@ -76,6 +78,16 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
     </article>
     <section className="business-detail-section business-detail-location"><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 21s7-6.1 7-12a7 7 0 0 0-14 0c0 5.9 7 12 7 12Z" /><circle cx="12" cy="9" r="2.3" /></svg>업체 위치</h2>{address ? <><p className="business-detail-address">{address}</p><KakaoBusinessMap name={business.name} address={business.location.address} latitude={business.location.latitude} longitude={business.location.longitude} /></> : <p className="business-detail-muted">등록된 주소가 없습니다.</p>}</section>
     {portfolioCategory && <PortfolioThumbnailGallery id="business-portfolios" heading={`${business.name} 포트폴리오`} category={portfolioCategory} items={portfolios} />}
-    <BusinessDetailList currentBusinessCode={code} initialContext={listContext} initialData={listData} />
+    <Suspense fallback={<section className="business-detail-list" aria-label="업체 목록">
+      <h2 className="business-section-title">업체 목록</h2><BusinessGridSkeleton />
+    </section>}>
+      <RelatedBusinesses code={code} context={listContext} data={listData} />
+    </Suspense>
   </main>;
+}
+
+async function RelatedBusinesses({ code, context, data }: {
+  code: string; context: ReturnType<typeof businessListContext>; data: Promise<BusinessPage | null>;
+}) {
+  return <BusinessDetailList currentBusinessCode={code} initialContext={context} initialData={await data} />;
 }

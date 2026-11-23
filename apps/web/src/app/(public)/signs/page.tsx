@@ -1,5 +1,7 @@
 import { BusinessCard } from '../../../components/BusinessCard';
 import { Pagination } from '../../../components/Pagination';
+import { Suspense } from 'react';
+import { BusinessGridSkeleton, BusinessSearchSkeleton } from '../../../components/PublicSkeletons';
 import { SignFilterForm } from '../../../components/SignFilterForm';
 import { BreadcrumbStructuredData } from '../../../components/PublicStructuredData';
 import { redirect } from 'next/navigation';
@@ -27,6 +29,17 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 type FilterOptions = { regions: Array<{ code: string; name: string; displayName: string; aliases: string[]; districts: string[] }>; productionTypes: string[] };
 export default async function SignBusinessesPage({ searchParams }: { searchParams: Promise<Query> }) {
   const raw = await searchParams;
+  const directory = <SignDirectory raw={raw} />;
+  if (Object.keys(raw).length) return directory;
+  return <Suspense fallback={<main className="signs-page">
+    <h1 className="signs-page-title">간판업체</h1>
+    <p className="signs-page-intro">등록된 간판업체를 이름, 제작 종류, 지역으로 찾아보세요.</p>
+    <BusinessSearchSkeleton signs />
+    <BusinessGridSkeleton gridClass="signs-grid" />
+  </main>}>{directory}</Suspense>;
+}
+
+async function SignDirectory({ raw }: { raw: Query }) {
   const value = (key: string) => typeof raw[key] === 'string' ? (raw[key] as string).trim() : '';
   const keyword = value('q');
   const region = value('region');

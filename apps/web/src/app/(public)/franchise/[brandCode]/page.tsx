@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { cache, Suspense, type ReactNode } from 'react';
+import { FranchiseListSkeleton } from '../../../../components/PublicSkeletons';
 import { getPublicApi, phoneHref, PublicApiError, websiteHref } from '../../../../lib/businessApi';
 import { FranchiseList, FranchiseStatisticsDisclaimer, type FranchiseQuery } from '../franchise-list';
 import { formatNumber, won } from '../money';
@@ -235,7 +236,7 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
         </FranchiseStatisticsDisclaimer>
       </div>
     </aside>
-    <Suspense fallback={<p role="status" className="franchise-missing">브랜드 목록을 불러오는 중입니다.</p>}>
+    <Suspense fallback={<FranchiseListSkeleton />}>
       <FranchiseList query={query} currentCode={brand.code} />
     </Suspense>
   </main>;
