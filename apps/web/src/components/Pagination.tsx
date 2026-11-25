@@ -23,8 +23,8 @@ function PendingPageLink() {
 }
 
 type PaginationProps = { page: number; totalPages: number; ariaLabel?: string } & (
-  | { pathname: string; query: Record<string, string | string[]>; onPageChange?: never }
-  | { pathname?: never; query?: never; onPageChange: (page: number) => void }
+  | { pathname: string; query: Record<string, string | string[]>; pageParam?: string; onPageChange?: never }
+  | { pathname?: never; query?: never; pageParam?: never; onPageChange: (page: number) => void }
 );
 
 export function Pagination({ page, totalPages, ariaLabel = '페이지 이동', ...navigation }: PaginationProps) {
@@ -35,7 +35,7 @@ export function Pagination({ page, totalPages, ariaLabel = '페이지 이동', .
     const params = new URLSearchParams();
     if (!navigation.pathname) return '';
     for (const [key, values] of Object.entries(navigation.query)) for (const value of Array.isArray(values) ? values : [values]) params.append(key, value);
-    params.set('page', String(next));
+    params.set(navigation.pageParam ?? 'page', String(next));
     return `${navigation.pathname}?${params.toString()}`;
   };
   const control = (number: number, className: string, label: string, content: React.ReactNode) => navigation.onPageChange
