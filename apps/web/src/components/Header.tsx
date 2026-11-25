@@ -1,5 +1,6 @@
 'use client';
 import { usePathname } from 'next/navigation';
+import { useBusinessNavigationPath } from '../lib/useBusinessNavigationPath';
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Container } from './Container';
 // import { SearchModal } from './SearchModal';
@@ -10,6 +11,7 @@ type Member = { displayName: string; loginId: string | null; memberType: 'genera
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 export function Header({ navigation }: { navigation: NavigationItem[] }) {
   const pathname = usePathname();
+  const navigationPath = useBusinessNavigationPath();
   const [open, setOpen] = useState(false);
   // const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -80,7 +82,7 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape); };
   }, []);
   useEffect(() => { setAccountOpen(false); }, [pathname]);
-  const active = (href: string) => pathname === href || pathname.startsWith(`${href}/`) || (href === '/signs' && /^\/business\/[A-Za-z0-9]{12}$/.test(pathname));
+  const active = (href: string) => navigationPath === href || navigationPath.startsWith(`${href}/`);
   const navigationActive = (item: NavigationItem) => active(item.href) || !!item.children?.some(child => active(child.href));
   return <header className="site-header">
     <Container className="header-inner">

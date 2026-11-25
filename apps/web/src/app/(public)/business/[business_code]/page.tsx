@@ -66,7 +66,7 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
           <BusinessDescription description={business.description} />
           <dl className="business-detail-facts">
             <div className="business-detail-fact"><dt>서비스지역</dt><dd>{business.serviceRegions?.length ? <div className="business-detail-chips">{business.serviceRegions.map(region => <span key={region}>{region}</span>)}</div> : <span className="business-detail-muted">등록된 서비스지역 정보가 없습니다.</span>}</dd></div>
-            <div className="business-detail-fact"><dt>제작간판</dt><dd>{business.services.length ? <div className="business-detail-chips">{business.services.map(service => <span key={service}>{service}</span>)}</div> : <span className="business-detail-muted">등록된 제작종류가 없습니다.</span>}</dd></div>
+            {business.services.length > 0 && <div className="business-detail-fact"><dt>제작간판</dt><dd><div className="business-detail-chips">{business.services.map(service => <span key={service}>{service}</span>)}</div></dd></div>}
             <div className="business-detail-fact"><dt>업체주소</dt><dd>{address || <span className="business-detail-muted">등록된 주소가 없습니다.</span>}{business.location.postcode && <span className="business-detail-postcode">우편번호 {business.location.postcode}</span>}</dd></div>
             <div className="business-detail-fact"><dt>링크</dt><dd><BusinessExternalLinks links={links} businessName={business.name} /></dd></div>
           </dl>

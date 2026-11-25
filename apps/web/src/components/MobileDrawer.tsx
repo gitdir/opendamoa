@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { usePathname } from 'next/navigation';
+import { useBusinessNavigationPath } from '../lib/useBusinessNavigationPath';
 import type { NavigationItem } from '../config/publicNavigation';
 
 type Member = { displayName: string; loginId: string | null; memberType: 'general' | 'business' | null; roleCode: string; canManage: boolean };
@@ -9,7 +9,7 @@ export function MobileDrawer({ navigation, open, onClose, onRegister, account, s
   const [mounted, setMounted] = useState(false);
   const layerRef = useRef<HTMLDivElement>(null);
   const firstLink = useRef<HTMLAnchorElement>(null);
-  const pathname = usePathname();
+  const pathname = useBusinessNavigationPath();
 
   useEffect(() => { setMounted(true); }, []);
   useEffect(() => {
