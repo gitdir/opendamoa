@@ -8,8 +8,3 @@ export const fixedNavigation = [
 
 export type NavigationItem = { label: string; href: string; isEvent?: number; children?: NavigationItem[] };
 export const categoryHref = (code: string) => `/${code}`;
-export const publicNavigation = [
-  { label: '간판집', href: '/signs' },
-  { label: 'POS · 키오스크', href: '/pos' },
-  ...fixedNavigation,
-] as const;

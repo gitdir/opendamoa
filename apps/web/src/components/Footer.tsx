@@ -1,14 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { PublicSiteSettings } from '../lib/siteSettings';
-import { publicNavigation } from '../config/publicNavigation';
+import type { NavigationItem } from '../config/publicNavigation';
 import { Container } from './Container';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 type DailyStats = { uv: number; pv: number };
 type SiteStats = { yesterday: DailyStats; today: DailyStats };
 
-export function Footer({ settings }: { settings: PublicSiteSettings }) {
+export function Footer({ settings, navigation }: { settings: PublicSiteSettings; navigation: NavigationItem[] }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [stats, setStats] = useState<SiteStats | null>(null);
   useEffect(() => {
@@ -30,7 +30,7 @@ export function Footer({ settings }: { settings: PublicSiteSettings }) {
     <Container className="footer-inner">
       <div className="footer-top">
         <div className="footer-identity"><a className="footer-brand" href="/">오픈<span>다모아</span></a><p className="footer-tagline">매장 오픈에 필요한 업체를 한곳에서</p></div>
-        <nav className="footer-nav" aria-label="푸터 메뉴">{publicNavigation.map(item => <a key={item.href} href={item.href}>{item.label}</a>)}{isAdmin && <a href="/odadmin">Admin</a>}</nav>
+        <nav className="footer-nav" aria-label="푸터 메뉴">{navigation.map(item => <a key={item.href} href={item.href}>{item.label}</a>)}{isAdmin && <a href="/odadmin">Admin</a>}</nav>
         {settings.businessEmail && <div className="footer-contact"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11Z" stroke="currentColor" strokeWidth="1.6"/><path d="m4 6 8 6 8-6" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg><span>{settings.businessEmail}</span></div>}
       </div>
       <nav className="footer-policy" aria-label="정책 안내"><a href="/privacy">개인정보처리방침</a><a href="/terms">이용약관</a></nav>

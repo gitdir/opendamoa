@@ -59,7 +59,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
     <Suspense fallback={null}><Header navigation={navigation} /></Suspense>
     <Suspense fallback={null}><SignSecondaryNav navigation={navigation} /></Suspense>
     <Container className="site-main">{children}</Container>
-    <TossPosConsultationModal /><Footer settings={settings} /><ScrollToTop />
+    <TossPosConsultationModal /><Footer settings={settings} navigation={navigation} /><ScrollToTop />
     <PublicSiteSnippets placement="body-end" snippets={settings.bodyEnd} />
   </SiteDocument>;
 }
