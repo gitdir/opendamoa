@@ -55,7 +55,9 @@ export default async function PublicLayout({ children }: { children: ReactNode }
     <PublicSiteSnippets placement="head" snippets={settings.head} />
     <PublicSiteSnippets placement="body-start" snippets={settings.bodyStart} />
     <Suspense fallback={null}><PageViewTracker /></Suspense>
-    <TossPosPromoBanner /><Header navigation={navigation} /><SignSecondaryNav navigation={navigation} />
+    <TossPosPromoBanner />
+    <Suspense fallback={null}><Header navigation={navigation} /></Suspense>
+    <Suspense fallback={null}><SignSecondaryNav navigation={navigation} /></Suspense>
     <Container className="site-main">{children}</Container>
     <TossPosConsultationModal /><Footer settings={settings} /><ScrollToTop />
     <PublicSiteSnippets placement="body-end" snippets={settings.bodyEnd} />
