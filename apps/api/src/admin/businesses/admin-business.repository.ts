@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
+import { registrationCategory } from '../../categories/registration-category';
 import { DatabaseService } from '../../database/database.service';
 import type { BusinessInput } from './admin-business.types';
 
@@ -80,10 +81,11 @@ export class AdminBusinessRepository {
     return { ...business, categoryIds: categories.rows.map(row => row.categoryIdx), services: services.rows.map(row => row.name), images: images.rows };
   }
 
-  async existingActiveCategories(ids: number[]): Promise<number> {
+  async existingActiveCategories(ids: number[], registration = false): Promise<number> {
     if (!ids.length) return 0;
     const keys = sql.join(ids.map(id => sql`${id}`));
-    const result = await sql<{ count: number }>`SELECT COUNT(*) AS count FROM categories WHERE status_code = 'active' AND idx IN (${keys})`.execute(this.database.db);
+    const eligible = registration ? registrationCategory : sql`c.status_code = 'active'`;
+    const result = await sql<{ count: number }>`SELECT COUNT(*) AS count FROM categories c WHERE ${eligible} AND c.idx IN (${keys})`.execute(this.database.db);
     return Number(result.rows[0]?.count ?? 0);
   }
 

@@ -68,7 +68,7 @@ export function BusinessProfileForm({ businessCode, registration = false, embedd
 
   useEffect(() => {
     let active = true;
-    Promise.all([json<{ memberType: string | null; roleCode: string }>('/account/auth/me'), json<Array<{ idx: number; name: string; parentIdx: number | null }>>('/categories')])
+    Promise.all([json<{ memberType: string | null; roleCode: string }>('/account/auth/me'), json<Array<{ idx: number; name: string; parentIdx: number | null }>>(businessCode ? '/categories' : '/categories/registration')])
       .then(async ([account, categoryRows]) => {
         if (account.roleCode !== 'admin' && account.memberType !== 'business' && !(businessCode && account.memberType === 'general')) throw new Error('사업자회원만 이용할 수 있습니다.');
         const profile = businessCode

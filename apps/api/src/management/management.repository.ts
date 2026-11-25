@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service';
 import { createWithPublicCode } from '../public-code/public-code';
 import type { BusinessProfile } from './business-profile';
+import { registrationCategory } from '../categories/registration-category';
 
 export type ApplicationInput = { categoryIdx: number; businessName: string; description: string | null; phone: string | null; address: string | null };
 const jsonValue = (value: unknown): string | null => value == null ? null : typeof value === 'string' ? value : JSON.stringify(value);
@@ -12,7 +13,7 @@ const jsonArray = (value: unknown): string[] => { if (value == null) return []; 
 export class ManagementRepository {
   constructor(private readonly database: DatabaseService) {}
 
-  async categoryActive(idx: number) { return (await sql<{ idx: number }>`SELECT idx FROM categories WHERE idx = ${idx} AND status_code = 'active' LIMIT 1`.execute(this.database.db)).rows.length > 0; }
+  async categoryActive(idx: number) { return (await sql<{ idx: number }>`SELECT c.idx FROM categories c WHERE c.idx = ${idx} AND ${registrationCategory} LIMIT 1`.execute(this.database.db)).rows.length > 0; }
   async activeAdmin(userIdx: number) { return (await sql<{ idx: number }>`SELECT idx FROM users WHERE idx=${userIdx} AND role_code='admin' AND status_code='active' LIMIT 1`.execute(this.database.db)).rows.length > 0; }
   async approvedBusinessMember(userIdx: number) { return (await sql<{ idx: number }>`SELECT u.idx FROM users u WHERE u.idx=${userIdx} AND u.member_type='business' AND u.status_code='active' AND EXISTS(SELECT 1 FROM partner_applications p WHERE p.user_idx=u.idx AND p.status_code='approved') LIMIT 1`.execute(this.database.db)).rows.length > 0; }
   async createApplication(userIdx: number, input: ApplicationInput) {
@@ -27,7 +28,7 @@ export class ManagementRepository {
     return this.database.db.transaction().execute(async trx => {
       const member = (await sql<{ idx: number }>`SELECT u.idx FROM users u WHERE u.idx=${userIdx} AND u.member_type='business' AND u.status_code='active' AND EXISTS(SELECT 1 FROM partner_applications p WHERE p.user_idx=u.idx AND p.status_code='approved') LIMIT 1 FOR UPDATE`.execute(trx)).rows[0];
       if (!member) return null;
-      const category = (await sql<{ idx: number }>`SELECT idx FROM categories WHERE idx=${input.categoryIdx} AND status_code='active' LIMIT 1`.execute(trx)).rows[0];
+      const category = (await sql<{ idx: number }>`SELECT c.idx FROM categories c WHERE c.idx=${input.categoryIdx} AND ${registrationCategory} LIMIT 1`.execute(trx)).rows[0];
       if (!category) return 'category_inactive';
       const result = await sql`INSERT INTO business_applications (applicant_user_idx,category_idx,business_name,description,phone,email,contact_mobile,address,postcode,address_detail,latitude,longitude,services,service_regions,keywords,sns_links,representative_image_url) VALUES (${userIdx},${input.categoryIdx},${input.name},${input.description},${input.phone},${input.email},${input.contactMobile},${input.address},${input.postcode},${input.addressDetail},${input.latitude},${input.longitude},${JSON.stringify(input.services)},${JSON.stringify(input.serviceRegions)},${JSON.stringify(input.keywords)},${JSON.stringify(input.snsLinks)},${imageUrl})`.execute(trx);
       const applicationIdx = Number(result.insertId);

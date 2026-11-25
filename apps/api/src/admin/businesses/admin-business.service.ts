@@ -103,12 +103,14 @@ export class AdminBusinessService {
     return { publicationStatus:status };
   }
 
-  private async validateCategories(input: BusinessInput) {
-    if (await this.repository.existingActiveCategories(input.categoryIds) !== input.categoryIds.length) throw new BadRequestException('활성 카테고리만 선택할 수 있습니다.');
+  private async validateCategories(input: BusinessInput, registration = false) {
+    if (await this.repository.existingActiveCategories(input.categoryIds, registration) !== input.categoryIds.length) {
+      throw new BadRequestException(registration ? '신규 등록을 받는 카테고리를 선택해 주세요.' : '활성 카테고리만 선택할 수 있습니다.');
+    }
   }
   async create(body: Record<string, unknown>) {
     const input = parseBusinessInput(body, 5, (await this.regions?.serviceRegionNames()));
-    await this.validateCategories(input);
+    await this.validateCategories(input, true);
     const idx = await createWithPublicCode('uq_businesses_business_code', code => this.repository.create(code, input));
     return this.detail(idx);
   }

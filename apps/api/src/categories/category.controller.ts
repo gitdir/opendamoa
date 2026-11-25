@@ -8,4 +8,6 @@ export class CategoryController {
   list() { return this.service.list(); }
   @Get('menus')
   menus() { return this.service.menus(); }
+  @Get('registration')
+  forRegistration() { return this.service.forRegistration(); }
 }
