@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service';
 import { PUBLIC_BUSINESS_CONDITION } from '../businesses/business.repository';
 import { readCmsContent } from '../config/cms-html-storage';
+import { categoryPath } from '../categories/category-path';
 
 export type SitemapKind = 'business' | 'portfolio' | 'post' | 'page';
 export type SitemapEntry = { path: string; lastmod?: Date };
@@ -51,7 +52,7 @@ export class SitemapRepository {
     ]);
     return {
       counts: { business: Number(business.rows[0]?.total ?? 0), portfolio: Number(portfolio.rows[0]?.total ?? 0), post: Number(post.rows[0]?.total ?? 0), page: pages },
-      paths: [ '/', '/signs', '/pos', '/signs/portfolio', '/pos/portfolio', '/pages/toss-pos', ...categories.rows.map(row => `/categories/${encodeURIComponent(row.code)}`), ...boards.rows.map(row => `/boards/${encodeURIComponent(row.code)}`) ],
+      paths: [ '/', '/signs', '/pos', '/signs/portfolio', '/pos/portfolio', '/pages/toss-pos', ...categories.rows.map(row => categoryPath(row.code)), ...boards.rows.map(row => `/boards/${encodeURIComponent(row.code)}`) ],
     };
   }
 

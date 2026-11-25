@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { validateServiceRegions } from '../regions/service-regions';
 
 export type BusinessProfile = {
   name: string; phone: string; email: string | null; contactMobile: string | null; postcode: string; address: string;
@@ -43,8 +44,8 @@ export function parseBusinessProfile(body: Record<string, unknown>, allowedRegio
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('이메일 형식을 확인해 주세요.');
   if (contactMobile && !/^\+?[0-9 ()-]{8,30}$/.test(contactMobile)) throw new BadRequestException('담당자 휴대전화 형식을 확인해 주세요.');
   const services = words(body.services ?? [], 30, '제작종류');
-  const serviceRegions = words(body.serviceRegions ?? [], 3, '시공가능지역');
-  if (allowedRegions && serviceRegions.some(region => !allowedRegions.includes(region))) throw new BadRequestException('시공가능지역을 확인해 주세요.');
+  const serviceRegions = words(body.serviceRegions ?? [], 3, '서비스지역');
+  validateServiceRegions(serviceRegions, allowedRegions);
   const keywords = words(body.keywords ?? [], 20, '키워드');
   const snsLinks = words(body.snsLinks ?? [], 5, '링크', 500);
   for (const link of snsLinks) {

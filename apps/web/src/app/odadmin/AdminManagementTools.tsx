@@ -24,7 +24,7 @@ function ApplicationDetails({ item }: { item: Application }) {
     {item.contactMobile && <p>담당자 휴대전화: {item.contactMobile}</p>}
     {item.address && <p>주소: {item.postcode} {item.address} {item.addressDetail}</p>}
     {applicationList(item.services) && <p>제작종류: {applicationList(item.services)}</p>}
-    {applicationList(item.serviceRegions) && <p>시공가능지역: {applicationList(item.serviceRegions)}</p>}
+    {applicationList(item.serviceRegions) && <p>서비스지역: {applicationList(item.serviceRegions)}</p>}
     {applicationList(item.keywords) && <p>키워드: {applicationList(item.keywords)}</p>}
     {applicationList(item.snsLinks) && <p>SNS: {applicationList(item.snsLinks)}</p>}
     {item.imageUrl && <img src={`${api}/admin/business-applications/${item.idx}/image`} alt={`${item.businessName} 대표이미지`} style={{ maxWidth: 220, maxHeight: 150, objectFit: 'contain' }} />}

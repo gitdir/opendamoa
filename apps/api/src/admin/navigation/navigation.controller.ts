@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../auth/admin.guard';
 import { NavigationService } from './navigation.service';
 
@@ -19,6 +19,7 @@ export class AdminNavigationController {
   @Get() list() { return this.service.list(); }
   @Post() create(@Body() body: Record<string, unknown>) { return this.service.saveMenu(body ?? {}); }
   @Put(':idx') update(@Param('idx', ParseIntPipe) idx: number, @Body() body: Record<string, unknown>) { return this.service.saveMenu(body ?? {}, idx); }
+  @Delete(':idx') deleteTree(@Param('idx', ParseIntPipe) idx: number, @Body('childIds') childIds: unknown) { return this.service.deleteMenuTree(idx, childIds); }
   @Get('pages') pages() { return this.service.pages(); }
   @Post('pages') createPage(@Body() body: Record<string, unknown>) { return this.service.savePage(body ?? {}); }
   @Put('pages/:idx') updatePage(@Param('idx', ParseIntPipe) idx: number, @Body() body: Record<string, unknown>) { return this.service.savePage(body ?? {}, idx); }

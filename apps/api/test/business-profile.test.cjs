@@ -1,10 +1,23 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { parseBusinessProfile } = require('../dist/management/business-profile.js');
+const { parseBusinessInput } = require('../dist/admin/businesses/admin-business.service.js');
 const { imageKey, saveBusinessImage } = require('../dist/management/business-image-storage.js');
 const { ManagementService } = require('../dist/management/management.service.js');
 
 const valid = () => ({ name: '테스트 업체', phone: '02-1234-5678', postcode: '12345', address: '서울특별시 중구 세종대로 1', categoryIdx: 1, description: '업체 소개', services: ['간판 제작'], serviceRegions: ['서울', '경기'], keywords: ['간판'], snsLinks: ['https://example.com'], latitude: 37.5, longitude: 127.0 });
+
+test('업체 관리와 관리자 등록은 전지역만 단독으로 허용한다', () => {
+  const allowed = ['서울', '경기'];
+  const adminInput = { name: '테스트 업체', categoryIds: [1], services: [], images: [], approvalStatus: 'approved', publicationStatus: 'published' };
+  for (const parse of [
+    serviceRegions => parseBusinessProfile({ ...valid(), serviceRegions }, allowed),
+    serviceRegions => parseBusinessInput({ ...adminInput, serviceRegions }, 5, allowed),
+  ]) {
+    assert.deepEqual(parse(['전지역']).serviceRegions, ['전지역']);
+    assert.throws(() => parse(['전지역', '서울']), { status: 400, message: /전지역은 다른/ });
+  }
+});
 
 test('등록 입력은 지역 최대 3개와 안전한 SNS 주소를 검증한다', () => {
   assert.equal(parseBusinessProfile(valid()).serviceRegions.length, 2);

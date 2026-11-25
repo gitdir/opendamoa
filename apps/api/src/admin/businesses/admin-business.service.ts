@@ -3,6 +3,7 @@ import { createWithPublicCode } from '../../public-code/public-code';
 import { AdminBusinessRepository } from './admin-business.repository';
 import type { BusinessInput } from './admin-business.types';
 import { RegionRepository } from '../../regions/region.repository';
+import { validateServiceRegions } from '../../regions/service-regions';
 import { discardBusinessImage, imageKey, readBusinessImage, saveBusinessImage, type BusinessImageFile } from '../../management/business-image-storage';
 import type { BusinessProfile } from '../../management/business-profile';
 
@@ -67,8 +68,8 @@ export function parseBusinessInput(body: Record<string, unknown>, maxImages = 5,
     if (new Set(rows).size !== rows.length) throw new BadRequestException(`${label}에 중복 항목이 있습니다.`);
     return rows;
   };
-  const serviceRegions = list(body.serviceRegions, 3, '시공가능지역');
-  if (allowedRegions && serviceRegions?.some(region => !allowedRegions.includes(region))) throw new BadRequestException('시공가능지역을 확인해 주세요.');
+  const serviceRegions = list(body.serviceRegions, 3, '서비스지역');
+  if (serviceRegions) validateServiceRegions(serviceRegions, allowedRegions);
   const keywords = list(body.keywords, 20, '키워드');
   const snsLinks = [...new Set([websiteUrl, ...(list(body.snsLinks, 5, '링크', 500) ?? [])].filter((link): link is string => Boolean(link)))];
   if (snsLinks.length > 5) throw new BadRequestException('링크는 최대 5개까지 등록할 수 있습니다.');

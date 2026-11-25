@@ -1,4 +1,4 @@
-﻿import type { Business } from '../data/businesses';
+import type { Business } from '../data/businesses';
 import Link from 'next/link';
 import { businessHref, phoneHref } from '../lib/businessApi';
 import { BusinessImage } from './BusinessImage';
@@ -16,7 +16,7 @@ export function BusinessCard({ business, listQuery, currentBusinessCode }: { bus
         {isCurrentBusiness && <div className="business-current-actions"><span className="business-current-badge">✓ 현재 업체</span></div>}
         {/* <button type="button" disabled title="찜 기능 준비 중" aria-label={`${business.name} 찜 기능 준비 중`} className="business-favorite">♡</button> */}
       </div>
-      <div className="business-region-row"><span className="business-region-label"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8Z"/><circle cx="12" cy="10" r="2.7" fill="#fff"/></svg>시공지역</span><span className="business-region-divider" aria-hidden="true" />{regions.length ? <span className="business-region-badges">{regions.map((region, index) => <span className="business-region-badge" key={`${region}-${index}`}>{region}</span>)}</span> : <span className="business-region-empty">미등록</span>}</div>
+      <div className="business-region-row"><span className="business-region-label"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8Z"/><circle cx="12" cy="10" r="2.7" fill="#fff"/></svg>서비스지역</span><span className="business-region-divider" aria-hidden="true" />{regions.length ? <span className="business-region-badges">{regions.map((region, index) => <span className="business-region-badge" key={`${region}-${index}`}>{region}</span>)}</span> : <span className="business-region-empty">미등록</span>}</div>
       <div className="business-tags">{business.tags.map(tag => <span key={tag} className="business-tag">{tag}</span>)}</div>
       <p className="business-description">{business.description}</p>
       <div className="business-actions">

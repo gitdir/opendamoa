@@ -109,7 +109,7 @@
   letter-spacing:normal;
   white-space:nowrap;
   text-shadow:0 2px 20px rgba(255,255,255,.4);
-  transform:translateY(calc(-50% + var(--y,0px))) rotateX(var(--rot,0deg)) scale(var(--scale,1));
+  transform:translateY(calc(-50% + var(--y,0px) * var(--reel-spacing,1))) rotateX(var(--rot,0deg)) scale(var(--scale,1));
   transform-origin:right center;
   transform-style:preserve-3d;
   opacity:var(--opacity,0);
@@ -148,7 +148,7 @@
   .rolling-hero { min-height:205px; padding:12px 12px 10px; }
   .rolling-hero__eyebrow { font-size:13px; }
   .rolling-hero__pair { gap:7px; }
-  .industry-slot { height:122px; font-size:clamp(24px,5vw,34px); }
+  .industry-slot { --reel-spacing:.75; height:122px; font-size:clamp(24px,5vw,34px); }
   .industry-reel::before { top:25px; }
   .industry-reel::after { bottom:25px; }
   .rolling-hero__brand { font-size:clamp(24px,5vw,34px); }

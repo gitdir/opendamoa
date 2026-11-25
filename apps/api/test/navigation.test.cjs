@@ -1,6 +1,27 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { NavigationService } = require('../dist/admin/navigation/navigation.service.js');
+const { NavigationRepository } = require('../dist/admin/navigation/navigation.repository.js');
+
+test('확인된 하위 메뉴만 상위 메뉴와 함께 삭제하며 목록이 바뀌면 쓰지 않는다', async () => {
+  const queries = [];
+  const trx = {
+    getExecutor: () => ({
+      transformQuery: query => query,
+      compileQuery: query => query,
+      executeQuery: async query => {
+        queries.push(query.sqlFragments.join('?'));
+        return { rows: queries.length === 1 ? [{ idx: 1 }] : [{ idx: 2 }] };
+      },
+    }),
+  };
+  const repository = new NavigationRepository({ db: { transaction: () => ({ execute: callback => callback(trx) }) } });
+  await assert.rejects(repository.deleteMenuTree(1, []), { status: 409 });
+  assert.equal(queries.length, 2);
+  queries.length = 0;
+  await repository.deleteMenuTree(1, [2]);
+  assert.deepEqual(queries.slice(2), ['DELETE FROM menu_items WHERE parent_idx=?', 'DELETE FROM menu_items WHERE idx=?']);
+});
 
 const row = (idx, parentIdx, groupCode, label, displayOrder, extra = {}) => ({ idx, parentIdx, groupCode, label, displayOrder, targetType:'internal', targetUrl:`/${label}`, categoryIdx:null, pageIdx:null, categoryCode:null, pageSlug:null, pageStatus:null, isVisible:1, ...extra });
 

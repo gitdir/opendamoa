@@ -1,5 +1,5 @@
 'use client';
-import { isProvinceSelected, provinceNames, toggleProvinceSelection, useRegionOptions } from '../lib/regions';
+import { isProvinceSelected, isServiceRegionDisabled, serviceRegionNames, toggleProvinceSelection, useRegionOptions } from '../lib/regions';
 
 import Script from 'next/script';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
@@ -149,7 +149,7 @@ export function BusinessProfileForm({ businessCode, registration = false, embedd
     if (services.length > 30 || services.some(value => value.length > 100) || new Set(services).size !== services.length) next.services = '제작종류는 중복 없이 30개까지 입력해 주세요.';
     if (keywords.length > 20 || keywords.some(value => value.length > 100) || new Set(keywords).size !== keywords.length) next.keywords = '키워드는 중복 없이 20개까지 입력해 주세요.';
     if (form.description.length > 200) next.description = '업체소개는 200자 이하로 입력해 주세요.';
-    if (form.serviceRegions.length > 3) next.serviceRegions = '시공가능지역은 3개까지 선택할 수 있습니다.';
+    if (form.serviceRegions.length > 3) next.serviceRegions = '서비스지역은 3개까지 선택할 수 있습니다.';
     for (const link of form.snsLinks) { try { const url = new URL(link); if (!['https:', 'http:'].includes(url.protocol)) throw new Error(); } catch { next.snsLinks = '링크는 http 또는 https 주소로 입력해 주세요.'; break; } }
     setErrors(next);
     const first = Object.keys(next)[0];
@@ -224,7 +224,7 @@ export function BusinessProfileForm({ businessCode, registration = false, embedd
         <label>상세주소<input id="business-profile-address-detail" name="addressDetail" value={form.addressDetail} onChange={event => change('addressDetail', event.target.value)} /></label>
       </div><div className="business-profile-map">{mapKey && form.latitude != null && form.longitude != null ? <div ref={mapNode} className="business-profile-map-canvas" aria-label="업체 위치 지도" /> : <p>주소를 검색하면 지도 위치가 표시됩니다.</p>}</div>{mapStatus && <p role="status" className="business-profile-map-status">{mapStatus}</p>}</section>
       <section className="business-profile-card"><h2>업체 서비스 정보</h2><div className="business-profile-grid">
-        <fieldset className="business-profile-wide"><legend>시공가능지역 <span>최대 3개</span></legend><div className="business-profile-chips">{provinceNames(regions).map(region => <button key={region} type="button" className={isProvinceSelected(regions,form.serviceRegions,region) ? 'is-selected' : ''} aria-pressed={isProvinceSelected(regions,form.serviceRegions,region)} onClick={() => setForm(current => ({ ...current, serviceRegions:toggleProvinceSelection(regions,current.serviceRegions,region) }))}>{region}</button>)}</div>{errors.serviceRegions && <small role="alert">{errors.serviceRegions}</small>}</fieldset>
+        <fieldset className="business-profile-wide"><legend>서비스지역 <span>최대 3개</span></legend><div className="business-profile-chips">{serviceRegionNames(regions).map(region => <button key={region} type="button" className={isProvinceSelected(regions,form.serviceRegions,region) ? 'is-selected' : ''} disabled={isServiceRegionDisabled(form.serviceRegions,region)} aria-pressed={isProvinceSelected(regions,form.serviceRegions,region)} onClick={() => setForm(current => ({ ...current, serviceRegions:toggleProvinceSelection(regions,current.serviceRegions,region) }))}>{region}</button>)}</div>{errors.serviceRegions && <small role="alert">{errors.serviceRegions}</small>}</fieldset>
         <label className="business-profile-wide">제공서비스 <span className="business-profile-hint">쉼표로 구분</span><input name="services" value={servicesText} onChange={event => setServicesText(event.target.value)} placeholder="간판, 실사출력" />{errors.services && <small role="alert">{errors.services}</small>}</label>
         <label className="business-profile-wide">키워드 <span className="business-profile-hint">쉼표로 구분</span><input name="keywords" value={keywordsText} onChange={event => setKeywordsText(event.target.value)} placeholder="LED, 디자인" />{errors.keywords && <small role="alert">{errors.keywords}</small>}</label>
       </div></section>

@@ -3,7 +3,13 @@
 import { useEffect, useState } from 'react';
 
 export type RegionOption = { code: string; name: string; displayName: string; aliases: string[]; sortOrder: number; districts: string[] };
-export function provinceNames(regions: RegionOption[] | null | undefined): string[] { return [...new Set(regions?.map(item => item.displayName) ?? [])]; }
+const nationwide = '전지역';
+export function serviceRegionNames(regions: RegionOption[] | null | undefined): string[] {
+  return [nationwide, ...new Set(regions?.map(item => item.displayName) ?? [])];
+}
+export function isServiceRegionDisabled(selected: string[], value: string): boolean {
+  return value !== nationwide && selected.includes(nationwide);
+}
 export function provinceCode(regions: RegionOption[] | null | undefined, value: string): string | undefined {
   return regions?.find(item => [item.code,item.name,item.displayName,...item.aliases].includes(value))?.code;
 }
@@ -12,6 +18,8 @@ export function isProvinceSelected(regions: RegionOption[] | null | undefined, s
   return selected.some(item => code ? provinceCode(regions,item)===code : item===value);
 }
 export function toggleProvinceSelection(regions: RegionOption[] | null | undefined, selected: string[], value: string): string[] {
+  if (value === nationwide) return selected.includes(nationwide) ? [] : [nationwide];
+  if (isServiceRegionDisabled(selected, value)) return selected;
   if (isProvinceSelected(regions,selected,value)) {
     const code=provinceCode(regions,value);
     return selected.filter(item => code ? provinceCode(regions,item)!==code : item!==value);

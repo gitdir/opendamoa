@@ -1,4 +1,5 @@
-﻿import { notFound } from 'next/navigation';
+import { notFound } from 'next/navigation';
+import { categoryHref } from '../../../../config/publicNavigation';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { BusinessGridSkeleton } from '../../../../components/PublicSkeletons';
@@ -42,7 +43,7 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
   const rootCategory = business.categories.find(category => category.parentIdx === null);
   const categoryCrumb = businessCategory === 'signs' ? { name: '간판업체', path: '/signs' }
     : businessCategory === 'pos' ? { name: 'POS · 키오스크', path: '/pos' }
-      : rootCategory ? { name: rootCategory.name, path: `/categories/${rootCategory.code}` } : null;
+      : rootCategory ? { name: rootCategory.name, path: categoryHref(rootCategory.code) } : null;
   const portfolioCategory = businessCategory === 'signs' || businessCategory === 'pos' ? businessCategory : null;
   const listData = getPublicApi<BusinessPage>(listContext.apiPath).catch(() => null);
   const portfolios = portfolioCategory ? await getPublicApi<PortfolioThumbnail[]>(`/portfolios/business/${code}/gallery?category=${portfolioCategory}`).catch(() => []) : [];
@@ -64,7 +65,7 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
           <div className="business-detail-business-heading">{representative && <BusinessImage url={representative} alt={business.name} className="business-detail-avatar" noImageFallback />}<h2>{business.name}</h2></div>
           <BusinessDescription description={business.description} />
           <dl className="business-detail-facts">
-            <div className="business-detail-fact"><dt>시공가능지역</dt><dd>{business.serviceRegions?.length ? <div className="business-detail-chips">{business.serviceRegions.map(region => <span key={region}>{region}</span>)}</div> : <span className="business-detail-muted">등록된 시공가능지역 정보가 없습니다.</span>}</dd></div>
+            <div className="business-detail-fact"><dt>서비스지역</dt><dd>{business.serviceRegions?.length ? <div className="business-detail-chips">{business.serviceRegions.map(region => <span key={region}>{region}</span>)}</div> : <span className="business-detail-muted">등록된 서비스지역 정보가 없습니다.</span>}</dd></div>
             <div className="business-detail-fact"><dt>제작간판</dt><dd>{business.services.length ? <div className="business-detail-chips">{business.services.map(service => <span key={service}>{service}</span>)}</div> : <span className="business-detail-muted">등록된 제작종류가 없습니다.</span>}</dd></div>
             <div className="business-detail-fact"><dt>업체주소</dt><dd>{address || <span className="business-detail-muted">등록된 주소가 없습니다.</span>}{business.location.postcode && <span className="business-detail-postcode">우편번호 {business.location.postcode}</span>}</dd></div>
             <div className="business-detail-fact"><dt>링크</dt><dd><BusinessExternalLinks links={links} businessName={business.name} /></dd></div>

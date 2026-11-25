@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { NavigationRepository, type MenuInput, type PageInput } from './navigation.repository';
+import { categoryPath } from '../../categories/category-path';
 import { CmsHtmlError, readCmsContent, readCmsHtml, validCmsHtmlPath } from '../../config/cms-html-storage';
 
 const safeInternal = (url: string) => /^\/(?!\/)[a-z0-9/_-]*$/.test(url) && !url.includes('..') && !url.startsWith('/admin') && !url.startsWith('/odadmin');
@@ -13,6 +14,13 @@ const optionalText = (value: unknown, max: number) => { if (value === null || va
 export class NavigationService {
   constructor(private readonly repository: NavigationRepository) {}
   list() { return this.repository.menus(); }
+  async deleteMenuTree(idx: number, childIds: unknown) {
+    if (!Array.isArray(childIds) || childIds.some(id => !Number.isSafeInteger(id) || id < 1) || new Set(childIds).size !== childIds.length) {
+      throw new BadRequestException('삭제할 하위 메뉴 목록을 확인하세요.');
+    }
+    await this.repository.deleteMenuTree(idField(idx), childIds);
+    return this.list();
+  }
   async publicList() {
     const rows = await this.repository.menus();
     const visible = rows.filter(row => row.isVisible && (row.targetType !== 'page' || row.pageStatus === 'published') && (row.targetType !== 'category' || row.categoryStatus === 'active') && (row.targetType !== 'board' || row.boardStatus === 'active'));
@@ -25,7 +33,7 @@ export class NavigationService {
     return rows.filter(row => row.parentIdx === null && row.groupCode === 'business' && row.targetType === 'category' && row.isHomeVisible && row.categoryStatus === 'active')
       .map(row => ({ idx: row.idx, label: row.label, categoryIdx: row.categoryIdx, categoryCode: row.categoryCode, href: this.href(row) }));
   }
-  href(row: { targetType: string; targetUrl: string | null; categoryCode: string | null; pageSlug: string | null; boardCode?: string | null }) { return row.targetType === 'page' ? `/pages/${row.pageSlug}` : row.targetType === 'board' ? `/boards/${row.boardCode}` : row.targetType === 'category' ? row.targetUrl || (row.categoryCode === 'signs' || row.categoryCode === 'pos' ? `/${row.categoryCode}` : `/categories/${row.categoryCode}`) : row.targetUrl; }
+  href(row: { targetType: string; targetUrl: string | null; categoryCode: string | null; pageSlug: string | null; boardCode?: string | null }) { return row.targetType === 'page' ? `/pages/${row.pageSlug}` : row.targetType === 'board' ? `/boards/${row.boardCode}` : row.targetType === 'category' && row.categoryCode ? categoryPath(row.categoryCode) : row.targetUrl; }
   async saveMenu(body: Record<string, unknown>, idx?: number) {
     const parentIdx = body.parentIdx === null || body.parentIdx === undefined || body.parentIdx === '' ? null : idField(body.parentIdx);
     const parent = parentIdx ? await this.repository.menu(parentIdx) : null;
@@ -55,8 +63,7 @@ export class NavigationService {
     if (targetType === 'external' && (!targetUrl || !safeExternal(targetUrl))) throw new BadRequestException('외부 주소가 올바르지 않습니다.');
     if (targetType === 'category' && targetUrl && !safeInternal(targetUrl)) throw new BadRequestException('업체 주소가 올바르지 않습니다.');
     if (targetType === 'category' && category) {
-      const expected = category.code === 'signs' || category.code === 'pos' ? `/${category.code}` : `/categories/${category.code}`;
-      if (targetUrl && targetUrl !== expected) throw new BadRequestException('카테고리의 고정 주소를 사용하세요.');
+      if (targetUrl && targetUrl !== categoryPath(category.code)) throw new BadRequestException('카테고리의 고정 주소를 사용하세요.');
       if (!parentIdx && (await this.repository.menus()).some(item => item.idx !== idx && item.parentIdx === null && item.categoryIdx === categoryIdx)) throw new ConflictException('이미 메뉴에 연결된 카테고리입니다.');
     }
     if (!parentIdx && targetUrl && targetType !== 'page' && (await this.repository.menus()).some(item => item.idx !== idx && item.parentIdx === null && item.targetUrl === targetUrl)) throw new ConflictException('이미 사용 중인 최상위 메뉴 주소입니다.');

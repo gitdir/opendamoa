@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AdminCategoryRepository, type CategoryInput } from './admin-category.repository';
+import { reservedCategoryPaths } from '../../categories/category-path';
 
 function categoryInput(body: Record<string, unknown>): CategoryInput {
   const code = typeof body.code === 'string' ? body.code.trim() : '';
@@ -34,13 +35,16 @@ export class AdminCategoryService {
 
   async create(body: Record<string, unknown>) {
     const input = categoryInput(body);
+    if (input.parentIdx === null && reservedCategoryPaths.has(input.code)) throw new BadRequestException('이미 사이트에서 사용하는 주소 코드입니다.');
     await this.validateParent(input.parentIdx);
     try { const idx = await this.repository.create(input); return this.repository.find(idx); }
     catch (error) { if (isDuplicate(error)) throw new ConflictException('카테고리 코드가 이미 존재합니다.'); throw error; }
   }
   async update(idx: number, body: Record<string, unknown>) {
-    if (!await this.repository.find(idx)) throw new NotFoundException('카테고리를 찾을 수 없습니다.');
+    const current = await this.repository.find(idx);
+    if (!current) throw new NotFoundException('카테고리를 찾을 수 없습니다.');
     const input = categoryInput(body);
+    if (input.parentIdx === null && reservedCategoryPaths.has(input.code) && (current.code !== input.code || current.parentIdx !== null)) throw new BadRequestException('이미 사이트에서 사용하는 주소 코드입니다.');
     await this.validateParent(input.parentIdx, idx);
     try { await this.repository.update(idx, input); return this.repository.find(idx); }
     catch (error) { if (isDuplicate(error)) throw new ConflictException('카테고리 코드가 이미 존재합니다.'); throw error; }

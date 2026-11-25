@@ -5,6 +5,7 @@ import { compactSearchColumn, compactSearchText } from '../database/search-white
 import type { ListFilters, PublicBusiness, PublicCategory, PublicImage, PublicPortfolio, SignFilterOptions } from './business.types';
 import { SIGN_PRODUCTION_TYPES } from './sign-filters';
 import { RegionRepository } from '../regions/region.repository';
+import { NATIONWIDE_SERVICE_REGION } from '../regions/service-regions';
 import { activePaid, publicListOrder, seoulRankingDay } from './public-list-order';
 
 type BusinessRow = {
@@ -47,8 +48,11 @@ export class BusinessRepository {
         : sql`EXISTS (SELECT 1 FROM business_services bs WHERE bs.business_idx = b.idx AND bs.name LIKE ${'%' + escapeLike(type) + '%'} ESCAPE '!')`);
       parts.push(sql`(${sql.join(requested, sql` OR `)})`);
     }
-    if (filters.region) parts.push(sql`b.address LIKE ${escapeLike(filters.region) + '%'} ESCAPE '!'`);
-    if (filters.district) parts.push(sql`b.address LIKE ${escapeLike(filters.region! + ' ' + filters.district) + '%'} ESCAPE '!'`);
+    if (filters.region) {
+      const location = filters.district ? `${filters.region} ${filters.district}` : filters.region;
+      // 전지역 업체는 실제 주소와 관계없이 시·도 및 시·군·구 검색 결과에 포함한다.
+      parts.push(sql`(b.address LIKE ${escapeLike(location) + '%'} ESCAPE '!' OR JSON_CONTAINS(b.service_regions, JSON_QUOTE(${NATIONWIDE_SERVICE_REGION})) = 1)`);
+    }
     const keyword = compactSearchText(filters.keyword ?? '');
     if (keyword) {
       const pattern = `%${escapeLike(keyword)}%`;

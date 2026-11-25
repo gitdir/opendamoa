@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseService } from '../../database/database.service';
 
@@ -14,6 +14,20 @@ export class NavigationRepository {
     return (await sql<MenuRow>`SELECT m.idx,m.parent_idx AS parentIdx,m.group_code AS groupCode,m.label,m.target_type AS targetType,m.category_idx AS categoryIdx,m.page_idx AS pageIdx,m.board_idx AS boardIdx,m.target_url AS targetUrl,m.display_order AS displayOrder,m.is_visible AS isVisible,m.is_home_visible AS isHomeVisible,m.is_event AS isEvent,m.portfolio_style_group_idx AS portfolioStyleGroupIdx,c.code AS categoryCode,c.status_code AS categoryStatus,p.slug AS pageSlug,p.status_code AS pageStatus,b.code AS boardCode,b.status_code AS boardStatus FROM menu_items m LEFT JOIN categories c ON c.idx=m.category_idx LEFT JOIN pages p ON p.idx=m.page_idx LEFT JOIN boards b ON b.idx=m.board_idx ORDER BY CASE m.group_code WHEN 'business' THEN 0 ELSE 1 END,m.display_order,m.idx`.execute(this.database.db)).rows;
   }
   async menu(idx: number) { return (await this.menus()).find(row => row.idx === idx) ?? null; }
+  async deleteMenuTree(idx: number, childIds: number[]) {
+    await this.database.db.transaction().execute(async trx => {
+      const parent = (await sql<{ idx: number }>`SELECT idx FROM menu_items WHERE idx=${idx} AND parent_idx IS NULL FOR UPDATE`.execute(trx)).rows[0];
+      if (!parent) throw new NotFoundException('상위 메뉴를 찾을 수 없습니다.');
+      const { rows: children } = await sql<{ idx: number }>`SELECT idx FROM menu_items WHERE parent_idx=${idx} FOR UPDATE`.execute(trx);
+      const confirmed = new Set(childIds);
+      // 확인창 이후 하위 메뉴가 추가되거나 이동했으면 삭제하지 않는다.
+      if (children.length !== confirmed.size || children.some(child => !confirmed.has(child.idx))) {
+        throw new ConflictException('하위 메뉴 목록이 변경되었습니다. 목록을 확인한 뒤 다시 시도해 주세요.');
+      }
+      await sql`DELETE FROM menu_items WHERE parent_idx=${idx}`.execute(trx);
+      await sql`DELETE FROM menu_items WHERE idx=${idx}`.execute(trx);
+    });
+  }
   async styleGroupEnabled(idx:number){return !!(await sql`SELECT idx FROM portfolio_style_groups WHERE idx=${idx} AND is_enabled=1 LIMIT 1`.execute(this.database.db)).rows.length;}
   async saveMenu(input: MenuInput, idx?: number) {
     if (idx) await sql`UPDATE menu_items SET parent_idx=${input.parentIdx},group_code=${input.groupCode},label=${input.label},target_type=${input.targetType},category_idx=${input.categoryIdx},page_idx=${input.pageIdx},board_idx=${input.boardIdx},target_url=${input.targetUrl},display_order=${input.displayOrder},is_visible=${input.isVisible},is_home_visible=${input.isHomeVisible},is_event=${input.isEvent},portfolio_style_group_idx=${input.portfolioStyleGroupIdx} WHERE idx=${idx}`.execute(this.database.db);

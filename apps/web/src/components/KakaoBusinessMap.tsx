@@ -19,7 +19,7 @@ function validCoordinates(latitude: string | null | undefined, longitude: string
   return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 ? { lat, lng } : null;
 }
 
-export function KakaoBusinessMap({ name, address, latitude, longitude }: { name: string; address: string | null; latitude?: string | null; longitude?: string | null }) {
+export function KakaoBusinessMap({ name, address, latitude, longitude, preview = false }: { name: string; address: string | null; latitude?: string | null; longitude?: string | null; preview?: boolean }) {
   const node = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
   const [loaded, setLoaded] = useState(false);
@@ -33,8 +33,9 @@ export function KakaoBusinessMap({ name, address, latitude, longitude }: { name:
     initialized.current = true;
     maps.load(() => {
       const show = (lat: number, lng: number) => {
+        if (!node.current) return;
         const point = new maps.LatLng(lat, lng);
-        const map = new maps.Map(node.current!, { center: point, level: 4 });
+        const map = new maps.Map(node.current, { center: point, level: 4 });
         new maps.Marker({ position: point, map });
         setPosition({ lat, lng });
         setStatus('');
@@ -56,6 +57,6 @@ export function KakaoBusinessMap({ name, address, latitude, longitude }: { name:
   return <div className="business-map">
     {key && <><Script src={`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(key)}&libraries=services&autoload=false`} strategy="afterInteractive" onReady={() => setLoaded(true)} onError={() => setStatus('지도를 불러오지 못했습니다.')} /><div ref={node} className="business-map-canvas" aria-label={`${name} 위치 지도`} /></>}
     {status && <p className="business-map-fallback" role="status">{status}</p>}
-    {destination && <a className="business-map-link" href={destination} target="_blank" rel="noopener noreferrer">{position ? '카카오맵 길찾기' : '카카오맵에서 주소 검색'} ↗</a>}
+    {!preview && destination && <a className="business-map-link" href={destination} target="_blank" rel="noopener noreferrer">{position ? '카카오맵 길찾기' : '카카오맵에서 주소 검색'} ↗</a>}
   </div>;
 }

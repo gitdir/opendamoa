@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
-import { CategoryBusinessList } from '../../../../components/CategoryBusinessList';
-import { BreadcrumbStructuredData } from '../../../../components/PublicStructuredData';
-import { getPublicApi, type ApiCategory } from '../../../../lib/businessApi';
+import { categoryHref } from '../../../config/publicNavigation';
+import { CategoryBusinessList } from '../../../components/CategoryBusinessList';
+import { BreadcrumbStructuredData } from '../../../components/PublicStructuredData';
+import { getPublicApi, type ApiCategory } from '../../../lib/businessApi';
 
 export async function generateMetadata({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ page?: string }> }) {
   const { code } = await params;
@@ -11,7 +12,7 @@ export async function generateMetadata({ params, searchParams }: { params: Promi
   if (!category) return { robots: { index: false } };
   const input = (await searchParams).page;
   const page = input && /^[1-9]\d*$/.test(input) ? Math.min(Number(input), 100000) : 1;
-  return { title: `${category.name} 업체${page > 1 ? ` ${page}페이지` : ''}`, description: `${category.name} 분야의 업체와 서비스를 찾아보세요.${page > 1 ? ` ${page}페이지 목록입니다.` : ''}`, alternates: { canonical: `/categories/${code}${page > 1 ? `?page=${page}` : ''}` } };
+  return { title: `${category.name} 업체${page > 1 ? ` ${page}페이지` : ''}`, description: `${category.name} 분야의 업체와 서비스를 찾아보세요.${page > 1 ? ` ${page}페이지 목록입니다.` : ''}`, alternates: { canonical: `${categoryHref(code)}${page > 1 ? `?page=${page}` : ''}` } };
 }
 
 export default async function CategoryPage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ page?: string }> }) {
@@ -22,5 +23,6 @@ export default async function CategoryPage({ params, searchParams }: { params: P
   if (!category) notFound();
   const { page } = await searchParams;
   const number = page && /^[1-9]\d*$/.test(page) ? Math.min(Number(page), 100000) : 1;
-  return <><BreadcrumbStructuredData items={[{ name: '홈', path: '/' }, { name: category.name, path: `/categories/${code}` }]} /><CategoryBusinessList code={code} name={category.name} pathname={`/categories/${code}`} page={number} /></>;
+  const pathname = categoryHref(code);
+  return <><BreadcrumbStructuredData items={[{ name: '홈', path: '/' }, { name: category.name, path: pathname }]} /><CategoryBusinessList code={code} name={category.name} pathname={pathname} page={number} /></>;
 }

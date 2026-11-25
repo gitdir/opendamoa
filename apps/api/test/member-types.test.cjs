@@ -1,12 +1,36 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { AccountService } = require('../dist/account/account.service.js');
+const { AccountController } = require('../dist/account/account.controller.js');
+const { AuthService, SESSION_COOKIE } = require('../dist/admin/auth/auth.service.js');
 const { SocialService } = require('../dist/account/social.service.js');
 const { BusinessMembershipService } = require('../dist/management/business-membership.service.js');
 const { ManagementService } = require('../dist/management/management.service.js');
 const { hashPassword } = require('../dist/admin/auth/password.js');
 const { readFile, unlink } = require('node:fs/promises');
 const { join } = require('node:path');
+
+test('관리자는 두 회원 로그인 탭에서 같은 관리자 세션으로 인증된다', async () => {
+  const password = 'admin-fixture-password';
+  const admin = { idx: 7, loginId: 'admin_fixture', roleCode: 'admin', statusCode: 'active', passwordHash: await hashPassword(password) };
+  const sessions = new Set();
+  const repository = { findByLoginId: async () => admin, createSession: async (_idx, hash) => sessions.add(hash),
+    findSession: async hash => sessions.has(hash) ? admin : null };
+  const auth = new AuthService(repository);
+  const controller = new AccountController(new AccountService(repository, undefined, auth));
+  const req = { method: 'POST', headers: { origin: process.env.WEB_ORIGIN ?? 'http://localhost:81' } };
+  for (const memberType of ['general', 'business']) {
+    let token;
+    const result = await controller.login(req, { loginId: admin.loginId, password, memberType }, {
+      cookie: (name, value, options) => { assert.equal(name, SESSION_COOKIE); assert.equal(options.httpOnly, true); token = value; },
+      clearCookie: () => {},
+    });
+    assert.equal(result.roleCode, 'admin');
+    assert.equal(result.memberType, null);
+    assert.equal((await auth.current(token)).loginId, admin.loginId);
+  }
+  assert.equal(sessions.size, 2);
+});
 
 test('회원 유형은 로그인 탭과 서버에서 일치해야 한다', async () => {
   const passwordHash = await hashPassword('abcdefgh');

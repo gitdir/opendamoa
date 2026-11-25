@@ -7,7 +7,6 @@ import './login.css';
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const savedIdKey = 'opendamoa.savedLoginId';
 function loginDestination(account: { roleCode?: string; memberType?: string | null }, returnTo: string | null): string {
-  if (account.roleCode === 'admin') return '/odadmin';
   // 복귀 경로는 실제 회원 화면만 허용해 외부 URL과 권한 없는 관리자 경로 이동을 막는다.
   if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !/[\\\u0000-\u001f]/.test(returnTo)) {
     try {
@@ -15,7 +14,7 @@ function loginDestination(account: { roleCode?: string; memberType?: string | nu
       if (url.origin === window.location.origin && (url.pathname === '/mypage' || (account.memberType === 'business' && url.pathname === '/partner'))) return `${url.pathname}${url.search}${url.hash}`;
     } catch { /* 잘못된 복귀 URL은 기본 경로로 이동한다. */ }
   }
-  return account.memberType === 'business' ? '/' : '/partner';
+  return account.roleCode === 'admin' || account.memberType === 'business' ? '/' : '/partner';
 }
 
 function UserIcon() { return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4.5 21c0-4.1 3.3-7.4 7.5-7.4s7.5 3.3 7.5 7.4" /></svg>; }
