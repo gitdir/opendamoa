@@ -21,7 +21,7 @@
 .header-inner { display:flex; min-height:64px; align-items:center; justify-content:space-between; gap:20px; }
 .header-logo { flex-shrink:0; font-size:var(--font-header-logo); font-weight:800; letter-spacing:-.025em; color:#f20b35; }
 .header-logo-muted { color:#475569; }
-.header-nav { display:none; height:100%; align-items:center; gap:32px; }
+.header-nav { display:none; height:100%; align-items:center; gap:28px; }
 .header-nav-link { display:flex; height:57px; align-items:center; border-bottom:2px solid transparent; font-size:var(--font-header-nav); font-weight:600; color:#0f172a; }
 .header-nav-link,.sign-secondary-link { white-space:nowrap; }
 .navigation-event { display:inline-flex; flex:none; align-items:center; margin-top:1px; margin-left:3px; padding:3px 3px; border-radius:4px; background:#fff0f4; color:#f00638; font-size:10px; font-weight:700; line-height:1; vertical-align:middle; animation:navigation-event-blink 1.2s ease-in-out infinite; }
@@ -89,7 +89,7 @@
 .mobile-drawer-kakao { gap:4px; }
 .mobile-drawer-kakao img { flex:none; object-fit:contain; }
 @media (min-width:1024px) { .header-inner { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); min-height:0; height:57px; } .header-nav { display:flex; justify-self:center; } .header-actions { display:flex; justify-self:end; } .header-menu-button,.mobile-drawer-layer { display:none; } }
-@media (min-width:1280px) { .header-nav { gap:40px; } }
+@media (min-width:1280px) { .header-nav { gap:34px; } }
 
 /* 간판집 하위 메뉴 */
 .sign-secondary-nav { background:#f2f6fb; }
