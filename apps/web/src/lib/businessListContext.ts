@@ -18,7 +18,7 @@ export function businessListContext(raw: RawQuery): BusinessListContext {
   const query = new URLSearchParams({ list, page: String(page) });
   for (const key of ['q', 'region', 'district'] as const) {
     const value = first(raw[key]);
-    if (value && value.length <= 100 && (key !== 'district' || query.has('region')) && !list.startsWith('category:')) query.set(key, value);
+    if (value && value.length <= 100 && (key !== 'district' || query.has('region'))) query.set(key, value);
   }
   const key = list === 'signs' ? 'type' : list === 'search' ? 'category' : null;
   if (key) {

@@ -32,6 +32,8 @@
 .signs-filter-panel .home-search-form { grid-template-rows:auto auto; row-gap:12px; }
 .signs-filter-panel .home-search-main-row { transform:none; }
 .signs-filter-panel .home-search-category-row { align-items:flex-start; gap:14px; padding-top:12px; }
+.signs-filter-compact .home-search-form { grid-template-rows:minmax(0,1fr); }
+@media (min-width:1101px) { .signs-filter-compact .home-search-intro { min-height:72px; } }
 @media (min-width:761px) {
   .signs-filter-panel .home-search-main-row { grid-template-columns:116px minmax(140px,1fr) 1px auto max-content max-content 92px; }
   .signs-filter-panel .home-search-category-row { display:grid; grid-template-columns:116px minmax(0,1fr); column-gap:12px; }
