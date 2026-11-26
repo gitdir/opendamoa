@@ -11,6 +11,19 @@ type Db = Kysely<Record<string, never>>;
 const maxAttempts = 2;
 const seoul = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const seoulDate = (now = new Date()) => seoul.format(now);
+export function storyIntervalDays(value = process.env.STORY_AI_INTERVAL_DAYS) {
+  if (value === undefined) return 2;
+  const days = Number(value.trim());
+  if (!/^\d+$/.test(value.trim()) || !Number.isSafeInteger(days) || days < 1) {
+    throw new StoryError('STORY_AI_INTERVAL_DAYS_must_be_a_positive_integer');
+  }
+  return days;
+}
+
+export function isStoryIntervalElapsed(date: string, lastPublishedDate: string | undefined, days: number) {
+  // 서울 날짜를 UTC 자정에 대응시켜 실제 발행 시각과 무관하게 달력 날짜 차이만 비교한다.
+  return !lastPublishedDate || (Date.parse(date) - Date.parse(lastPublishedDate)) / 86_400_000 >= days;
+}
 const archiveQuery = (board: number) => sql<ArchiveStory>`SELECT idx,title,body FROM board_posts WHERE board_idx=${board} ORDER BY idx`;
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -45,6 +58,13 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date) {
   let stage = 'configuration';
   let attemptStarted = false;
   try {
+    const intervalDays = storyIntervalDays();
+    const lastPublishedDate = (await sql<{ date: string }>`SELECT DATE_FORMAT(seoul_date,'%Y-%m-%d') AS date
+      FROM story_ai_publications WHERE status_code='published' ORDER BY seoul_date DESC LIMIT 1`.execute(db)).rows[0]?.date;
+    if (!isStoryIntervalElapsed(date, lastPublishedDate, intervalDays)) {
+      log('interval_not_elapsed', { lastPublishedDate, intervalDays });
+      return 'interval_not_elapsed';
+    }
     const configuredLoginId = process.env.STORY_AI_AUTHOR_LOGIN_ID;
     if (!configuredLoginId?.trim()) throw new StoryError('STORY_AI_AUTHOR_LOGIN_ID_missing');
     const loginId = normalizeLoginId(configuredLoginId);

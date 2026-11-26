@@ -6,12 +6,26 @@ const { join } = require('node:path');
 const { DummyDriver, Kysely, MysqlAdapter, MysqlIntrospector, MysqlQueryCompiler } = require('kysely');
 const { StoryGemini } = require('../dist/cron/story/story-gemini');
 const { chooseTopic, duplicatesDraft, validateDraft } = require('../dist/cron/story/story-content');
-const { publishDailyStory, seoulDate } = require('../dist/cron/story/story-publication');
+const { publishDailyStory, seoulDate, storyIntervalDays, isStoryIntervalElapsed } = require('../dist/cron/story/story-publication');
 
 const time = () => new Date('2026-11-26T15:00:00.000Z');
 const paragraph = '손님이 몰리는 시간을 기록하고 매장 입구에서 주문 대기 줄이 통행을 막는지 살펴보세요. 주문과 상품 수령 위치를 나누고 현장 근무자에게 동선을 확인 받은 뒤 바닥 표시를 조정합니다.';
 const draft = { title:'주문과 수령 동선 나누기', paragraphs:Array(5).fill((paragraph + ' ').repeat(2).trim()), alt:'주문과 수령 위치가 나뉜 매장 카운터', imagePrompt:'매장 카운터' };
 const candidates = ['주문 대기 동선 설계', '간판 야간 밝기 확인', '재고 표시 기준 정하기'].map(question => ({ question, rationale:'실제 매장에서 확인할 항목' }));
+
+test('발행 간격 1·2·3일은 서울 자정 기준이며 첫 발행은 바로 가능하다', () => {
+  const last = '2026-11-26';
+  for (const days of [1, 2, 3]) {
+    const boundary = new Date(Date.parse('2026-11-25T15:00:00Z') + days * 86_400_000);
+    assert.equal(storyIntervalDays(String(days)), days);
+    assert.equal(isStoryIntervalElapsed(seoulDate(new Date(boundary.getTime() - 1)), last, days), false);
+    assert.equal(isStoryIntervalElapsed(seoulDate(boundary), last, days), true);
+    assert.equal(isStoryIntervalElapsed(last, undefined, days), true);
+  }
+  for (const value of ['', '0', '-1', '1.5', '1e2', '9007199254740992']) {
+    assert.throws(() => storyIntervalDays(value), /STORY_AI_INTERVAL_DAYS_must_be_a_positive_integer/);
+  }
+});
 
 test('서울 날짜 경계와 한글 본문 길이 및 마크업 검증', () => {
   assert.equal(seoulDate(time()), '2026-11-27');
@@ -79,15 +93,18 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   const root = await mkdtemp(join(tmpdir(),'story-ai-'));
   const oldRoot = process.env.BOARD_UPLOAD_DIR;
   const oldAuthor = process.env.STORY_AI_AUTHOR_LOGIN_ID;
+  const oldInterval = process.env.STORY_AI_INTERVAL_DAYS;
   process.env.BOARD_UPLOAD_DIR = root;
   process.env.STORY_AI_AUTHOR_LOGIN_ID = ' Story_Admin ';
   t.after(async () => {
     if (oldRoot === undefined) delete process.env.BOARD_UPLOAD_DIR; else process.env.BOARD_UPLOAD_DIR = oldRoot;
     if (oldAuthor === undefined) delete process.env.STORY_AI_AUTHOR_LOGIN_ID; else process.env.STORY_AI_AUTHOR_LOGIN_ID = oldAuthor;
+    if (oldInterval === undefined) delete process.env.STORY_AI_INTERVAL_DAYS; else process.env.STORY_AI_INTERVAL_DAYS = oldInterval;
     await rm(root,{recursive:true,force:true});
   });
   let locked=false, attempts=0, status, pending, failure=true, researchCalls=0, imageCalls=0, commits=0;
   let eligibleAuthor=true;
+  let lastPublishedDate='2026-11-26';
   let reachedResearch, releaseResearch;
   const entered = new Promise(resolve => { reachedResearch=resolve; });
   const proceed = new Promise(resolve => { releaseResearch=resolve; });
@@ -97,6 +114,10 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
         if (sql.includes('GET_LOCK')) { if (locked) return { rows:[{acquired:0}] }; locked=true; return { rows:[{acquired:1}] }; }
         if (sql.includes('RELEASE_LOCK')) { locked=false; return {rows:[]}; }
         if (sql.startsWith('SELECT status_code')) return {rows:status ? [{status,attempts}] : []};
+        if (sql.startsWith('SELECT DATE_FORMAT')) {
+          assert.match(sql, /WHERE status_code='published' ORDER BY seoul_date DESC LIMIT 1/);
+          return { rows: lastPublishedDate ? [{date:lastPublishedDate}] : [] };
+        }
         if (sql.startsWith('SELECT idx FROM users')) {
           assert.deepEqual(parameters, ['story_admin']);
           assert.match(sql, /login_id=\?\s+AND status_code='active' AND role_code='admin'/);
@@ -130,6 +151,18 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   const client = { validate(){}, async research() { researchCalls++; reachedResearch(); await proceed; return {notes:'조사',sources:['https://example.test'],retrievedAt:time().toISOString()}; },
     async structured(_instructions,input) { return input.topic ? draft : { candidates }; },
     async illustration() { imageCalls++; return { buffer:image, mimeType:'image/webp' }; } };
+  delete process.env.STORY_AI_INTERVAL_DAYS;
+  assert.equal(storyIntervalDays(),2);
+  assert.equal(await publishDailyStory(db,client,time),'interval_not_elapsed');
+  process.env.STORY_AI_INTERVAL_DAYS='3';
+  assert.equal(await publishDailyStory(db,client,time),'interval_not_elapsed');
+  process.env.STORY_AI_INTERVAL_DAYS='0';
+  await assert.rejects(publishDailyStory(db,client,time), /STORY_AI_INTERVAL_DAYS_must_be_a_positive_integer/);
+  assert.equal(researchCalls,0);
+  assert.equal(imageCalls,0);
+  assert.equal(attempts,0);
+  delete process.env.STORY_AI_INTERVAL_DAYS;
+  lastPublishedDate=undefined;
   delete process.env.STORY_AI_AUTHOR_LOGIN_ID;
   await assert.rejects(publishDailyStory(db,client,time), /STORY_AI_AUTHOR_LOGIN_ID_missing/);
   for (const value of ['10','admin@example.test','관리자']) {
