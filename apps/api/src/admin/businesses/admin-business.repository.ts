@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { sql, type Transaction } from 'kysely';
 import { registrationCategory } from '../../categories/registration-category';
 import { DatabaseService } from '../../database/database.service';
@@ -69,7 +70,7 @@ export class AdminBusinessRepository {
   async detail(idx: number) {
     const business = await this.find(idx);
     if (!business) return null;
-    const [categories, services, images] = await Promise.all([
+    const [categories, services, images, miniHome] = await Promise.all([
       // 레거시 간판 업체는 별도 매핑만 있으므로 관리자 편집 화면에도 간판집 분류를 표시한다.
       sql<{ categoryIdx: number }>`SELECT category_idx AS categoryIdx FROM business_categories WHERE business_idx = ${idx}
         UNION SELECT c.idx AS categoryIdx FROM categories c WHERE c.code = 'signs' AND c.status_code = 'active'
@@ -77,8 +78,9 @@ export class AdminBusinessRepository {
         ORDER BY categoryIdx`.execute(this.database.db),
       sql<{ name: string }>`SELECT name FROM business_services WHERE business_idx = ${idx} ORDER BY display_order, idx`.execute(this.database.db),
       sql<{ url: string; altText: string; role: string; displayOrder: number }>`SELECT image_url AS url, alt_text AS altText, image_role AS role, display_order AS displayOrder FROM business_images WHERE business_idx = ${idx} ORDER BY display_order, idx`.execute(this.database.db),
+      sql`SELECT idx FROM business_minihomes WHERE business_idx = ${idx} AND visibility_status = 'published'`.execute(this.database.db),
     ]);
-    return { ...business, categoryIds: categories.rows.map(row => row.categoryIdx), services: services.rows.map(row => row.name), images: images.rows };
+    return { ...business, miniHomeEnabled: miniHome.rows.length > 0, categoryIds: categories.rows.map(row => row.categoryIdx), services: services.rows.map(row => row.name), images: images.rows };
   }
 
   async existingActiveCategories(ids: number[], registration = false): Promise<number> {
@@ -148,12 +150,21 @@ export class AdminBusinessRepository {
     });
   }
 
-  async update(idx: number, input: BusinessInput): Promise<void> {
+  async update(idx: number, input: BusinessInput, miniHomeEnabled?: boolean): Promise<void> {
     await this.database.db.transaction().execute(async trx => {
       const currentImages = (await sql<{ url: string; altText: string; role: string; displayOrder: number }>`SELECT image_url AS url,alt_text AS altText,image_role AS role,display_order AS displayOrder FROM business_images WHERE business_idx=${idx} ORDER BY display_order,idx FOR UPDATE`.execute(trx)).rows;
       const replaceImages = JSON.stringify(currentImages.map(image => [image.url,image.altText,image.role,Number(image.displayOrder)])) !== JSON.stringify(input.images.map(image => [image.url,image.altText,image.role,image.displayOrder]));
       await sql`UPDATE businesses SET name = ${input.name}, description = ${input.description}, phone = ${input.phone}, contact_mobile = CASE WHEN ${input.contactMobile === undefined} THEN contact_mobile ELSE ${input.contactMobile ?? null} END, service_regions = CASE WHEN ${input.serviceRegions === undefined} THEN service_regions ELSE ${input.serviceRegions ? JSON.stringify(input.serviceRegions) : null} END, keywords = CASE WHEN ${input.keywords === undefined} THEN keywords ELSE ${input.keywords ? JSON.stringify(input.keywords) : null} END, sns_links = CASE WHEN ${input.snsLinks === undefined} THEN sns_links ELSE ${input.snsLinks ? JSON.stringify(input.snsLinks) : null} END, email = ${input.email}, website_url = ${input.websiteUrl}, postcode = ${input.postcode}, address = ${input.address}, address_detail = ${input.addressDetail}, latitude = ${input.latitude}, longitude = ${input.longitude}, kakao_place_id = ${input.kakaoPlaceId}, approval_status = ${input.approvalStatus}, publication_status = ${input.publicationStatus} WHERE idx = ${idx}`.execute(trx);
       await this.replaceRelations(trx, idx, input, replaceImages);
+      if (miniHomeEnabled !== undefined) {
+        // 최초 공개 시에만 주소를 만들고, 비공개로 바꿔도 기존 주소와 소개를 보존한다.
+        const existing = await sql`SELECT idx FROM business_minihomes WHERE business_idx = ${idx} FOR UPDATE`.execute(trx);
+        if (existing.rows.length) {
+          await sql`UPDATE business_minihomes SET visibility_status = ${miniHomeEnabled ? 'published' : 'hidden'} WHERE business_idx = ${idx}`.execute(trx);
+        } else if (miniHomeEnabled) {
+          await sql`INSERT INTO business_minihomes (business_idx, public_code, visibility_status) VALUES (${idx}, ${randomUUID()}, 'published')`.execute(trx);
+        }
+      }
     });
   }
 }

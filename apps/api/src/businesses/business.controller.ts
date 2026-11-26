@@ -19,6 +19,9 @@ export class BusinessController {
   @Get('regions')
   regions() { return this.service.regions(); }
 
+  @Get('mini-homes/:code')
+  miniHome(@Param('code') code: string) { return this.service.miniHome(code); }
+
   @Get(':business_code/portfolios')
   portfolios(@Param('business_code') code: string) { return this.service.portfolios(code); }
 

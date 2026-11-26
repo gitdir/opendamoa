@@ -123,12 +123,14 @@ export class AdminBusinessService {
     } catch (error) { for (const url of imageUrls) await discardBusinessImage(url); throw error; }
   }
   async update(idx: number, body: Record<string, unknown>) {
+    const miniHomeEnabled = body.miniHomeEnabled;
+    if (miniHomeEnabled !== undefined && typeof miniHomeEnabled !== 'boolean') throw new BadRequestException('미니홈 공개 설정을 확인하세요.');
     const previous = await this.repository.detail(idx);
     if (!previous) throw new NotFoundException('업체를 찾을 수 없습니다.');
     const legacyImages = previous.images.length > 5 && Array.isArray(body.images) && JSON.stringify(previous.images.map(image => [image.url,image.role])) === JSON.stringify(body.images.map((image: { url?: string; role?: string }) => [image.url,image.role]));
     const input = parseBusinessInput(body, legacyImages ? previous.images.length : 5, (await this.regions?.serviceRegionNames()));
     await this.validateCategories(input);
-    await this.repository.update(idx, input);
+    await this.repository.update(idx, input, miniHomeEnabled);
     return this.detail(idx);
   }
   async uploadImage(idx: number, file?: BusinessImageFile) {

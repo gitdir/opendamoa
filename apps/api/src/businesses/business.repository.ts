@@ -10,6 +10,7 @@ import { activePaid, publicListOrder, seoulRankingDay } from './public-list-orde
 
 type BusinessRow = {
   idx: number; businessCode: string; legacySign: number; name: string; description: string | null;
+  miniHomeCode?: string | null;
   isPaid?: number;
   serviceRegions: unknown;
   postcode: string | null; address: string | null; addressDetail: string | null;
@@ -25,6 +26,7 @@ const LEGACY_SIGN_EXISTS = sql`EXISTS (SELECT 1 FROM legacy_sign_mappings lm WHE
 
 // 같은 승인·공개 조건을 목록, 검색, 상세 조회에 적용한다.
 export const PUBLIC_BUSINESS_CONDITION = sql`b.approval_status = 'approved' AND b.publication_status = 'published' AND b.operational_status = 'active'`;
+const PUBLISHED_MINI_HOME = sql`mh.business_idx = b.idx AND mh.visibility_status = 'published'`;
 
 function escapeLike(value: string): string { return value.replace(/[!%_]/g, character => `!${character}`); }
 
@@ -87,7 +89,17 @@ export class BusinessRepository {
   }
 
   async findByCode(code: string): Promise<BusinessRow | null> {
-    const result = await sql<BusinessRow>`SELECT b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, b.name, b.description, b.service_regions AS serviceRegions, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl, b.sns_links AS snsLinks FROM businesses b WHERE ${PUBLIC_BUSINESS_CONDITION} AND b.business_code = ${code} LIMIT 1`.execute(this.database.db);
+    const result = await sql<BusinessRow>`SELECT b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, b.name, b.description, b.service_regions AS serviceRegions, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl, b.sns_links AS snsLinks, mh.public_code AS miniHomeCode FROM businesses b LEFT JOIN business_minihomes mh ON ${PUBLISHED_MINI_HOME} WHERE ${PUBLIC_BUSINESS_CONDITION} AND b.business_code = ${code} LIMIT 1`.execute(this.database.db);
+    return result.rows[0] ?? null;
+  }
+
+  async findPublicMiniHome(code: string) {
+    // 주소를 직접 열어도 업체와 미니홈이 모두 공개 상태여야 한다.
+    const result = await sql<{ businessCode: string; name: string; introduction: string | null }>`
+      SELECT b.business_code AS businessCode, b.name, COALESCE(mh.introduction, b.description) AS introduction
+      FROM business_minihomes mh JOIN businesses b ON ${PUBLISHED_MINI_HOME}
+      WHERE mh.public_code = ${code} AND ${PUBLIC_BUSINESS_CONDITION} LIMIT 1
+    `.execute(this.database.db);
     return result.rows[0] ?? null;
   }
 

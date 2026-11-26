@@ -56,7 +56,17 @@ export class BusinessService {
     const row = await this.repository.findByCode(code);
     if (!row) throw new NotFoundException('업체를 찾을 수 없습니다.');
     const [business] = await this.repository.enrich([row], true);
-    return business;
+    return { ...business, miniHomeCode: this.isMiniHomeCode(row.miniHomeCode) ? row.miniHomeCode : null };
+  }
+
+  private isMiniHomeCode(code: string | null | undefined): code is string {
+    return !!code && /^[A-Za-z0-9_-]{1,40}$/.test(code);
+  }
+
+  async miniHome(code: string) {
+    const miniHome = this.isMiniHomeCode(code) ? await this.repository.findPublicMiniHome(code) : null;
+    if (!miniHome) throw new NotFoundException('미니홈을 찾을 수 없습니다.');
+    return miniHome;
   }
 
   async portfolios(code: string): Promise<PublicPortfolio[]> {

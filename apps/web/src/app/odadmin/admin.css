@@ -282,6 +282,7 @@
 .admin-business-sns-row button,.admin-business-sns-add { flex:none; height:36px; padding:0 9px; border:1px solid #dce6f2; border-radius:7px; background:#fff; color:#172849; font-size:12px; }
 .admin-business-sns-add { justify-self:start; }
 .admin-business-modal .admin-form-actions { justify-content:center; gap:10px; }
+@media (min-width:551px) { .admin-business-status-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 .admin-business-modal .admin-form-actions button { box-sizing:border-box; flex:0 0 120px; width:120px; height:40px; padding:0 12px; }
 .admin-business-modal .admin-form-actions button:not(.admin-primary) { background:#fff; color:#172849; }
 @media (max-width:760px) { .admin-business-image-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }

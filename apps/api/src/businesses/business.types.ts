@@ -3,6 +3,7 @@ export type PublicImage = { url: string; altText: string; role: string; displayO
 export type PublicBusiness = {
   isPaid?: boolean;
   businessCode: string;
+  miniHomeCode?: string | null;
   legacySign: boolean;
   name: string;
   description: string | null;

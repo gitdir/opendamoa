@@ -57,7 +57,7 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
   return <main className="business-detail">
     {categoryCrumb && <BreadcrumbStructuredData items={[{ name: '홈', path: '/' }, categoryCrumb, { name: business.name, path: `/business/${code}` }]} />}
     <BusinessDetailTracker code={code} />
-    <div className="business-detail-heading business-detail-heading-actions"><h1>{business.legacySign ? '간판집' : '업체 정보'}</h1><BusinessDetailUtility businessCode={code} businessName={business.name} listHref={businessCategory === 'pos' ? '/pos' : '/signs'} /></div>
+    <div className="business-detail-heading business-detail-heading-actions"><h1>{business.legacySign ? '간판집' : '업체 정보'}</h1><BusinessDetailUtility businessCode={code} businessName={business.name} listHref={businessCategory === 'pos' ? '/pos' : '/signs'} miniHomeCode={business.miniHomeCode} /></div>
     <article className="business-detail-card">
       <div className="business-detail-top">
         <BusinessDetailCarousel images={gallery} businessName={business.name} />
