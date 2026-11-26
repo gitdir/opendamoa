@@ -50,8 +50,7 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: 
       return;
     }
     const messages: Record<string, string> = {
-      already_published: '오늘 이미 발행되어 건너뜁니다.',
-      attempt_limit: '오늘 실행 시도 한도에 도달해 건너뜁니다.',
+      attempt_limit: `오늘 실행 시도 한도 도달 · ${details.attempts}/${details.maxAttempts}회`,
       interval_not_elapsed: `발행 간격 미도래 · 마지막 발행일 ${details.lastPublishedDate} · 설정 ${details.intervalDays}일`,
       interval_elapsed: `발행 간격 충족 · 마지막 발행일 ${details.lastPublishedDate ?? '없음'} · 설정 ${details.intervalDays}일`,
       started: `오늘의 ${details.attempt}번째 생성 시도를 시작합니다.`,
@@ -67,7 +66,7 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: 
     report(messages[status]);
   };
   let stage = 'configuration';
-  let attemptStarted = false;
+  let attemptNo: number | undefined;
   try {
     const rawLimit = process.env.STORY_AI_MAX_DAILY_ATTEMPTS?.trim() ?? '2';
     const maxAttempts = Number(rawLimit);
@@ -75,16 +74,20 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: 
     if (!/^\d+$/.test(rawLimit) || !Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 255) {
       throw new StoryError('STORY_AI_MAX_DAILY_ATTEMPTS_must_be_an_integer_from_1_to_255');
     }
-    const state = (await sql<{ status: string; attempts: number }>`SELECT status_code AS status, attempts FROM story_ai_publications WHERE seoul_date=${date}`.execute(db)).rows[0];
-    if (state?.status === 'published' || (state?.attempts ?? 0) >= maxAttempts) {
-      const status = state?.status === 'published' ? 'already_published' : 'attempt_limit';
-      log(status);
-      return status;
+    // 061 이력은 그대로 보존하고, 해당 날짜의 기존 횟수와 신규 개별 시도를 합산한다.
+    const [{ attempts }] = (await sql<{ attempts: number }>`SELECT
+      COALESCE((SELECT attempts FROM story_ai_publications WHERE seoul_date=${date}),0)
+      + (SELECT COUNT(*) FROM story_ai_attempts WHERE seoul_date=${date}) AS attempts`.execute(db)).rows;
+    if (Number(attempts) >= maxAttempts) {
+      log('attempt_limit', { attempts, maxAttempts });
+      return 'attempt_limit';
     }
     const intervalDays = storyIntervalDays();
-    const lastPublishedDate = (await sql<{ date: string }>`SELECT DATE_FORMAT(seoul_date,'%Y-%m-%d') AS date
-      FROM story_ai_publications WHERE status_code='published' ORDER BY seoul_date DESC LIMIT 1`.execute(db)).rows[0]?.date;
-    if (!isStoryIntervalElapsed(date, lastPublishedDate, intervalDays)) {
+    const lastPublishedDate = (await sql<{ date: string | null }>`SELECT DATE_FORMAT(MAX(published_date),'%Y-%m-%d') AS date FROM (
+      SELECT MAX(seoul_date) AS published_date FROM story_ai_publications WHERE status_code='published'
+      UNION ALL SELECT MAX(seoul_date) FROM story_ai_attempts WHERE status_code='published'
+    ) AS history`.execute(db)).rows[0]?.date ?? undefined;
+    if (date !== lastPublishedDate && !isStoryIntervalElapsed(date, lastPublishedDate, intervalDays)) {
       log('interval_not_elapsed', { lastPublishedDate, intervalDays });
       return 'interval_not_elapsed';
     }
@@ -105,14 +108,14 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: 
     client.validate();
     const root = boardUploadRoot();
     await mkdir(root, { recursive: true });
-    await sql`INSERT INTO story_ai_publications (seoul_date,status_code,attempts,started_at,stage)
-      VALUES (${date},'running',1,UTC_TIMESTAMP(3),'research')
-      ON DUPLICATE KEY UPDATE status_code='running',attempts=attempts+1,started_at=UTC_TIMESTAMP(3),ended_at=NULL,stage='research',topic=NULL,research=NULL,error_code=NULL`.execute(db);
-    attemptStarted = true;
-    log('started', { attempt: (state?.attempts ?? 0) + 1 });
+    const nextAttempt = Number(attempts) + 1;
+    await sql`INSERT INTO story_ai_attempts (seoul_date,attempt_no,status_code,started_at,stage)
+      VALUES (${date},${nextAttempt},'running',UTC_TIMESTAMP(3),'research')`.execute(db);
+    attemptNo = nextAttempt;
+    log('started', { attempt: nextAttempt });
     const progress = async (next: string) => {
       stage = next;
-      await sql`UPDATE story_ai_publications SET stage=${stage} WHERE seoul_date=${date}`.execute(db);
+      await sql`UPDATE story_ai_attempts SET stage=${stage} WHERE seoul_date=${date} AND attempt_no=${nextAttempt}`.execute(db);
     };
     stage = 'research';
     const research = await client.research(date);
@@ -121,14 +124,14 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: 
     const archive = (await archiveQuery(target.idx).execute(db)).rows;
     const topic = await chooseTopic(client, research.notes, archive);
     if (!topic) {
-      await sql`UPDATE story_ai_publications SET status_code='skipped',ended_at=UTC_TIMESTAMP(3),error_code='no_distinct_topic',
-        research=${JSON.stringify({ sources: research.sources, retrievedAt: research.retrievedAt })} WHERE seoul_date=${date}`.execute(db);
+      await sql`UPDATE story_ai_attempts SET status_code='skipped',ended_at=UTC_TIMESTAMP(3),error_code='no_distinct_topic',
+        research=${JSON.stringify({ sources: research.sources, retrievedAt: research.retrievedAt })} WHERE seoul_date=${date} AND attempt_no=${nextAttempt}`.execute(db);
       log('no_distinct_topic');
       return 'no_distinct_topic';
     }
-    await sql`UPDATE story_ai_publications SET topic=${topic.question},research=${JSON.stringify({
+    await sql`UPDATE story_ai_attempts SET topic=${topic.question},research=${JSON.stringify({
       sources: research.sources, retrievedAt: research.retrievedAt, rationale: topic.rationale,
-    })} WHERE seoul_date=${date}`.execute(db);
+    })} WHERE seoul_date=${date} AND attempt_no=${nextAttempt}`.execute(db);
     log('topic_selected', { topic: topic.question });
     await progress('writing');
     const draft = await writeDraft(client, topic, research.notes);
@@ -142,22 +145,22 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: 
     if (await duplicatesDraft(client, draft, current)) throw new StoryError('duplicate_story_draft');
     log('duplicate_check_passed');
     await progress('publication');
-    const idx = await saveStory(db, { board: target.idx, author, draft, image, root, version: archiveVersion(current), date, now });
+    const idx = await saveStory(db, { board: target.idx, author, draft, image, root, version: archiveVersion(current), date, attemptNo: nextAttempt, now });
     log('published', { idx, title: draft.title });
     return 'published';
   } catch (error) {
     const reason = error instanceof StoryError ? error.message : 'story_storage_or_database_error';
     log('failed', { stage, reason });
-    if (attemptStarted) await sql`UPDATE story_ai_publications SET status_code='failed',ended_at=UTC_TIMESTAMP(3),error_code=${reason}
-      WHERE seoul_date=${date} AND status_code='running'`.execute(db);
+    if (attemptNo !== undefined) await sql`UPDATE story_ai_attempts SET status_code='failed',ended_at=UTC_TIMESTAMP(3),error_code=${reason}
+      WHERE seoul_date=${date} AND attempt_no=${attemptNo} AND status_code='running'`.execute(db);
     throw error;
   }
 }
 
 export async function saveStory(db: Db, input: {
-  board: number; author: number; draft: Draft; image: StoryImage; root: string; version: string; date: string; now: () => Date;
+  board: number; author: number; draft: Draft; image: StoryImage; root: string; version: string; date: string; attemptNo: number; now: () => Date;
 }) {
-  const { board, author, draft, image, root, version, date, now } = input;
+  const { board, author, draft, image, root, version, date, attemptNo, now } = input;
   const extension = storyImageExtensions[image.mimeType];
   const filename = `story.${extension}`;
   const files: string[] = [];
@@ -172,8 +175,8 @@ export async function saveStory(db: Db, input: {
       // 수동 발행이나 수정이 의미 비교 이후 들어왔으면 외부 호출 없이 이번 발행을 중단한다.
       const latest = (await sql<ArchiveStory>`${archiveQuery(board)} FOR UPDATE`.execute(trx)).rows;
       if (archiveVersion(latest) !== version) throw new StoryError('story_archive_changed');
-      const claim = await sql`UPDATE story_ai_publications SET status_code='published',stage='publication',ended_at=UTC_TIMESTAMP(3)
-        WHERE seoul_date=${date} AND status_code='running'`.execute(trx);
+      const claim = await sql`UPDATE story_ai_attempts SET status_code='published',stage='publication',ended_at=UTC_TIMESTAMP(3)
+        WHERE seoul_date=${date} AND attempt_no=${attemptNo} AND status_code='running'`.execute(trx);
       if (claim.numAffectedRows !== 1n) throw new StoryError('story_daily_claim_lost');
       const post = await sql`INSERT INTO board_posts (board_idx,author_user_idx,title,body,body_format,status_code,is_notice)
         VALUES (${board},${author},${draft.title},'','html','published',0)`.execute(trx);
@@ -188,7 +191,7 @@ export async function saveStory(db: Db, input: {
       await sql`UPDATE board_posts SET body=${html} WHERE idx=${idx}`.execute(trx);
       await sql`INSERT INTO board_attachments (post_idx,stored_name,original_name,mime_type,file_size,is_thumbnail)
         VALUES (${idx},${files[0]},${filename},${image.mimeType},${image.buffer.length},1)`.execute(trx);
-      await sql`UPDATE story_ai_publications SET post_idx=${idx} WHERE seoul_date=${date}`.execute(trx);
+      await sql`UPDATE story_ai_attempts SET post_idx=${idx} WHERE seoul_date=${date} AND attempt_no=${attemptNo}`.execute(trx);
       readyToCommit = true;
       return idx;
     });

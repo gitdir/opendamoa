@@ -134,9 +134,12 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
       return { executeQuery: async ({sql,parameters}) => {
         if (sql.includes('GET_LOCK')) { if (locked) return { rows:[{acquired:0}] }; locked=true; return { rows:[{acquired:1}] }; }
         if (sql.includes('RELEASE_LOCK')) { locked=false; return {rows:[]}; }
-        if (sql.startsWith('SELECT status_code')) return {rows:status ? [{status,attempts}] : []};
+        if (sql.includes('AS attempts')) {
+          assert.match(sql, /story_ai_publications[\s\S]+COUNT\(\*\) FROM story_ai_attempts/);
+          return {rows:[{attempts}]};
+        }
         if (sql.startsWith('SELECT DATE_FORMAT')) {
-          assert.match(sql, /WHERE status_code='published' ORDER BY seoul_date DESC LIMIT 1/);
+          assert.match(sql, /story_ai_publications WHERE status_code='published'\s+UNION ALL SELECT MAX\(seoul_date\) FROM story_ai_attempts WHERE status_code='published'/);
           return { rows: lastPublishedDate ? [{date:lastPublishedDate}] : [] };
         }
         if (sql.startsWith('SELECT idx FROM users')) {
@@ -146,12 +149,16 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
         }
         if (sql.startsWith('SELECT b.idx') || sql.startsWith('SELECT idx FROM boards')) return {rows:[{idx:12}]};
         if (sql.startsWith('SELECT idx,title,body')) return {rows:[]};
-        if (sql.startsWith('INSERT INTO story_ai_publications')) { attempts++; status='running'; }
-        if (sql.includes("SET status_code='failed'")) status='failed';
-        if (sql.includes("SET status_code='published'")) { pending='published'; return {rows:[],numAffectedRows:1n}; }
+        if (sql.startsWith('INSERT INTO story_ai_attempts')) { attempts++; assert.equal(parameters[1],attempts); status='running'; }
+        if (sql.includes("SET status_code='failed'")) { assert.equal(parameters[2],attempts); status='failed'; }
+        if (sql.includes("SET status_code='published'")) {
+          assert.equal(parameters[1],attempts);
+          pending='published';
+          return {rows:[],numAffectedRows:1n};
+        }
         if (sql.startsWith('INSERT INTO board_posts')) {
           assert.equal(parameters[1],10);
-          return {rows:[],insertId:70n};
+          return {rows:[],insertId:70n + BigInt(commits)};
         }
         if (sql.startsWith('INSERT INTO board_inline_images')) return {rows:[],insertId:39n};
         if (sql.startsWith('UPDATE board_posts')) {
@@ -163,7 +170,7 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
         return {rows:[]};
       } };
     }
-    async commitTransaction() { status=pending; commits++; pending=undefined; }
+    async commitTransaction() { status=pending; lastPublishedDate=seoulDate(time()); commits++; pending=undefined; }
     async rollbackTransaction() { pending=undefined; }
   }
   const db = new Kysely({ dialect: {
@@ -174,7 +181,9 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   const image=Buffer.alloc(18);
   image.write('RIFF'); image.writeUInt32LE(10,4); image.write('WEBP',8);
   const client = { validate(){}, async research() { researchCalls++; reachedResearch(); await proceed; return {notes:'조사',sources:['https://example.test'],retrievedAt:time().toISOString()}; },
-    async structured(_instructions,input) { return input.topic ? draft : { candidates }; },
+    async structured(_instructions,input) {
+      return input.topic ? { ...draft, title: commits ? '혼잡 시간 인력 배치' : draft.title } : { candidates };
+    },
     async illustration() { imageCalls++; return { buffer:image, mimeType:'image/webp' }; } };
   delete process.env.STORY_AI_INTERVAL_DAYS;
   delete process.env.STORY_AI_MAX_DAILY_ATTEMPTS;
@@ -186,8 +195,6 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   assert.equal(attempts,2);
   attempts=10;
   assert.equal(await publishDailyStory(db,client,time),'attempt_limit');
-  status='published';
-  assert.equal(await publishDailyStory(db,client,time),'already_published');
   for (const value of ['', '0', '-1', '1.5', 'abc', '256']) {
     process.env.STORY_AI_MAX_DAILY_ATTEMPTS=value;
     await assert.rejects(publishDailyStory(db,client,time), /STORY_AI_MAX_DAILY_ATTEMPTS_must_be_an_integer_from_1_to_255/);
@@ -234,7 +241,15 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   assert.equal(await publishDailyStory(db,client,time),'published');
   assert.equal(commits,1);
   assert.equal((await readdir(root)).length,2);
-  assert.equal(await publishDailyStory(db,client,time),'already_published');
-  assert.equal(researchCalls,2);
-  assert.equal(imageCalls,2);
+  assert.equal(await publishDailyStory(db,client,time),'attempt_limit');
+  process.env.STORY_AI_MAX_DAILY_ATTEMPTS='3';
+  assert.equal(await publishDailyStory(db,client,time),'published');
+  assert.equal(commits,2);
+  assert.equal((await readdir(root)).length,4);
+  assert.equal(await publishDailyStory(db,client,time),'attempt_limit');
+  attempts=0;
+  const tomorrow = () => new Date(time().getTime()+86_400_000);
+  assert.equal(await publishDailyStory(db,client,tomorrow),'interval_not_elapsed');
+  assert.equal(researchCalls,3);
+  assert.equal(imageCalls,3);
 });
