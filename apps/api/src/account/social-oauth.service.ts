@@ -7,7 +7,7 @@ function providerConfig(provider: SocialProvider) {
   const webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:81';
   const apiOrigin = process.env.SOCIAL_API_ORIGIN ?? 'http://localhost:3001';
   const expectedCallback = `${apiOrigin}/account/social/${provider}/callback`;
-  const callback = provider === 'kakao' ? process.env.KAKAO_REDIRECT_URI : expectedCallback;
+  const callback = provider === 'kakao' ? process.env.KAKAO_REDIRECT_URI : process.env.NAVER_REDIRECT_URI;
   const clientId = provider === 'kakao' ? process.env.KAKAO_REST_API_KEY : process.env.NAVER_CLIENT_ID;
   const clientSecret = provider === 'kakao' ? process.env.KAKAO_CLIENT_SECRET : process.env.NAVER_CLIENT_SECRET;
   // 콜백은 등록된 API 경로와 정확히 일치해야 외부 주소로 인증 코드가 전달되지 않는다.
@@ -42,23 +42,27 @@ export class SocialOAuthService {
     const form = new URLSearchParams({ grant_type: 'authorization_code', client_id: config.clientId, client_secret: config.clientSecret, redirect_uri: config.callback, code });
     if (provider === 'naver') form.set('state', state);
     try {
-      const tokenResponse = await fetch(tokenUrl, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form, signal: AbortSignal.timeout(8000), cache: 'no-store' });
+      const tokenResponse = await fetch(tokenUrl, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form, signal: AbortSignal.timeout(8000), cache: 'no-store', redirect: 'error' });
       if (!tokenResponse.ok) throw new Error('token');
-      const token = await tokenResponse.json() as { access_token?: unknown };
-      if (typeof token.access_token !== 'string' || !token.access_token) throw new Error('token');
+      const token = await tokenResponse.json() as { access_token?: unknown; error?: unknown };
+      if (token.error || typeof token.access_token !== 'string' || !token.access_token) throw new Error('token');
       const profileUrl = provider === 'kakao' ? 'https://kapi.kakao.com/v2/user/me' : 'https://openapi.naver.com/v1/nid/me';
-      const profileResponse = await fetch(profileUrl, { headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(8000), cache: 'no-store' });
+      const profileResponse = await fetch(profileUrl, { headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(8000), cache: 'no-store', redirect: 'error' });
       if (!profileResponse.ok) throw new Error('profile');
       // Kakao의 숫자형 Long ID를 부동소수점으로 반올림하지 않도록 JSON 원문 숫자를 사용한다.
       const parseWithSource = JSON.parse as (text: string, reviver: (key: string, value: unknown, context: { source: string }) => unknown) => unknown;
       const profile = parseWithSource(await profileResponse.text(), (key, value, context) => key === 'id' && typeof value === 'number' ? context.source : value) as Record<string, unknown>;
+      if (provider === 'naver' && profile.resultcode !== '00') throw new Error('profile');
       const fields = provider === 'kakao' ? profile : profile.response as Record<string, unknown> | undefined;
       const rawId = fields?.id;
       const providerUserId = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId) : '';
       if (!providerUserId || providerUserId.length > 128) throw new Error('identity');
       const kakaoAccount = provider === 'kakao' ? profile.kakao_account as Record<string, unknown> | undefined : undefined;
       const kakaoProfile = kakaoAccount?.profile as Record<string, unknown> | undefined;
-      return { provider, providerUserId, suggestedName: shortText(provider === 'kakao' ? kakaoProfile?.nickname : fields?.nickname, 100), suggestedEmail: shortText(provider === 'kakao' ? kakaoAccount?.email : fields?.email, 255) };
+      const naverEmail = typeof fields?.email === 'string' ? fields.email.trim().toLowerCase() : '';
+      return { provider, providerUserId, suggestedName: shortText(provider === 'kakao' ? kakaoProfile?.nickname : fields?.nickname, 100),
+        suggestedEmail: provider === 'kakao' ? shortText(kakaoAccount?.email, 255)
+          : naverEmail.length <= 255 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(naverEmail) ? naverEmail : null };
     } catch { throw new UnauthorizedException('소셜 인증에 실패했습니다. 다시 시도해 주세요.'); }
   }
 }

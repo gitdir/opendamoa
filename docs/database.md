@@ -69,3 +69,16 @@ MySQL 8.4 / InnoDB / utf8mb4. `database/migrations/`의 번호순 SQL 파일이 
 ## 필수 약관 버전 설정
 
 이용약관과 개인정보 수집·이용 동의 문서를 게시한 뒤 API 환경에 TERMS_POLICY_VERSION=1.0, PRIVACY_POLICY_VERSION=1.0처럼 버전을 설정한다. 버전은 영문·숫자로 시작하는 최대 64자의 영문·숫자·점·밑줄·하이픈이다. 문서 내용이 바뀌면 해당 환경 변수의 버전도 올린다. 신규 가입에는 설정 버전을 저장하며 기존 해시 기록은 그대로 둔다. 가입 도중 문서가 바뀌었는지는 별도 내용 확인값으로 검증한다. 선택 마케팅 동의의 버전과 이력은 기존 방식대로 처리한다. 운영에서는 새 가입 화면과 API를 함께 반영한 뒤 단순 버전 문자열을 설정한다.
+
+## 네이버 로그인 설정
+
+NestJS API 환경에 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_REDIRECT_URI`를 설정한다. NAVER Developers의 웹 서비스 URL과 Callback URL을 환경별로 정확히 등록한다.
+
+| 환경 | 웹 서비스 URL | Callback URL |
+| --- | --- | --- |
+| 로컬 | `http://localhost:81` | `http://localhost:3001/account/social/naver/callback` |
+| 운영 | `https://opendamoa.com` | `https://api.opendamoa.com/account/social/naver/callback` |
+
+`SOCIAL_API_ORIGIN`은 콜백의 API 출처, `WEB_ORIGIN`은 표의 웹 출처와 일치시킨다. 콜백 끝에 슬래시를 붙이지 않는다. 프로필은 제공자 식별자를 사용하며 별명과 이메일을 제공받는 경우 선택 항목으로 처리한다. 카카오와 마찬가지로 이메일 추가는 선택이다. 가입에 입력한 주소는 오픈다모아에서 별도 인증하고, 이미 등록된 주소는 중복 저장하지 않는다. 기존 계정을 연결하려면 일반회원으로 로그인한 뒤 명시적으로 확인한다.
+
+새 계정을 만들려면 필수 약관을 게시하고 `SOCIAL_SIGNUP_ENABLED=true`, `LEGAL_DOCUMENTS_PUBLISHED=true`, `TERMS_POLICY_VERSION`, `PRIVACY_POLICY_VERSION`을 설정한다. 기존 연결 계정 로그인과 신규 가입 설정은 별도로 확인한다. `/account/social/providers`에서 `naver: true`로 설정 반영을 확인할 수 있으며, 실제 인증에는 NAVER Developers에서 앱 접근이 허용된 계정이 필요하다.

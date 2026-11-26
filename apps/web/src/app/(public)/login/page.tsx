@@ -40,7 +40,7 @@ export default function LoginPage() {
     setSignupComplete(new URLSearchParams(window.location.search).get('signup') === 'complete');
     const socialStatus = new URLSearchParams(window.location.search).get('social');
     if (socialStatus === 'expired') setError('간편 인증이 만료되었습니다. 다시 로그인해 주세요.');
-    if (socialStatus === 'failed') setError('간편 인증에 실패했습니다. 다시 시도해 주세요.');
+    if (socialStatus === 'failed' || socialStatus === 'canceled') setError('간편 인증에 실패했습니다. 다시 시도해 주세요.');
     try { const saved = window.localStorage.getItem(savedIdKey); if (saved) { setLoginId(saved); setSaveId(true); } } catch { /* 저장소를 사용할 수 없어도 로그인은 계속 가능하다. */ }
     const controller = new AbortController();
     void fetch(`${api}/account/social/providers`, { signal: controller.signal })
@@ -55,6 +55,11 @@ export default function LoginPage() {
   function changeSaveId(checked: boolean) {
     setSaveId(checked);
     if (!checked) try { window.localStorage.removeItem(savedIdKey); } catch { /* 저장소 접근이 차단되어도 선택 상태를 유지한다. */ }
+  }
+
+  function startSocialLogin(provider: 'kakao' | 'naver') {
+    const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+    window.location.assign(`${api}/account/social/${provider}/start${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`);
   }
 
   function chooseType(type: 'general' | 'business') {
@@ -100,8 +105,8 @@ export default function LoginPage() {
     </form>
     {memberType === 'general' && <div className="member-login-social" aria-label="간편 로그인">
       <p className="member-login-social-divider"><span>또는 간편 로그인</span></p>
-      <button type="button" className="member-login-social-button member-login-kakao" disabled={!socialProviders.kakao} title={socialProviders.kakao ? '카카오 계정으로 로그인' : '카카오 로그인 준비 중'} onClick={() => { window.location.assign(`${api}/account/social/kakao/start`); }}><span className="member-login-social-label"><KakaoBubbleIcon />카카오로 시작하기</span>{!socialProviders.kakao && <span className="member-login-social-status">준비 중</span>}</button>
-      <button type="button" className="member-login-social-button member-login-naver" disabled={!socialProviders.naver} title={socialProviders.naver ? '네이버 계정으로 로그인' : '네이버 로그인 준비 중'} onClick={() => { window.location.assign(`${api}/account/social/naver/start`); }}><span className="member-login-social-label"><span className="member-login-naver-icon" aria-hidden="true">N</span>네이버로 시작하기</span>{!socialProviders.naver && <span className="member-login-social-status">준비 중</span>}</button>
+      <button type="button" className="member-login-social-button member-login-kakao" disabled={!socialProviders.kakao} title={socialProviders.kakao ? '카카오 계정으로 로그인' : '카카오 로그인 준비 중'} onClick={() => startSocialLogin('kakao')}><span className="member-login-social-label"><KakaoBubbleIcon />카카오로 시작하기</span>{!socialProviders.kakao && <span className="member-login-social-status">준비 중</span>}</button>
+      <button type="button" className="member-login-social-button member-login-naver" disabled={!socialProviders.naver} title={socialProviders.naver ? '네이버 계정으로 로그인' : '네이버 로그인 준비 중'} onClick={() => startSocialLogin('naver')}><span className="member-login-social-label"><span className="member-login-naver-icon" aria-hidden="true">N</span>네이버로 시작하기</span>{!socialProviders.naver && <span className="member-login-social-status">준비 중</span>}</button>
     </div>}
     <p className="member-login-notice"><span aria-hidden="true">ⓘ</span>{memberType === 'business' ? '업체 관리 권한은 관리자 승인과 업체 연결 후 부여됩니다.' : '일반회원과 사업자회원은 가입 유형에 맞는 탭에서 로그인합니다.'}</p>
   </section></main>;

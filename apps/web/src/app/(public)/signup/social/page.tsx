@@ -98,9 +98,10 @@ export default function SocialSignupPage() {
     if (!signupAvailable) { window.alert('필수 약관 문서가 준비되지 않아 회원가입할 수 없습니다.'); return; }
     setWorking(true);
     try {
-      const account = await post<LocalAccount>('/account/social/register', { displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing, consentVersions: documentVersions });
+      const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+      const account = await post<LocalAccount & { returnTo?: string }>('/account/social/register', { displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing, consentVersions: documentVersions, returnTo });
       window.dispatchEvent(new CustomEvent('opendamoa:login-succeeded', { detail: { ...account, memberType: 'general' } }));
-      router.replace('/partner');
+      router.replace(account.returnTo ?? '/partner');
     } catch (error) { window.alert(error instanceof Error ? error.message : '회원가입에 실패했습니다.'); }
     finally { setWorking(false); }
   }
@@ -120,7 +121,11 @@ export default function SocialSignupPage() {
   async function confirmLink() {
     if (working || !(localAccount || signedInAccount)) return;
     setWorking(true); setMessage('');
-    try { await post('/account/social/link', { confirm: true }); router.replace('/partner'); }
+    try {
+      const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+      const result = await post<{ returnTo?: string }>('/account/social/link', { confirm: true, returnTo });
+      router.replace(result.returnTo ?? '/partner');
+    }
     catch (error) { setMessage(error instanceof Error ? error.message : '계정 연결에 실패했습니다.'); }
     finally { setWorking(false); }
   }
@@ -136,7 +141,7 @@ export default function SocialSignupPage() {
       <form className="member-login-form signup-form" onSubmit={register} noValidate>
         <label htmlFor="social-signup-name">닉네임 <span className="signup-required">*</span></label>
         <div className="member-login-input"><FieldIcon /><input id="social-signup-name" required minLength={2} maxLength={20} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="표시할 닉네임" /></div>
-        <details className="social-signup-optional-email" open={pending.provider === 'kakao'}><summary>이메일 추가 (선택)</summary><p>이메일을 입력하면 인증 후 연락·복구용으로 저장됩니다. 나중에 마이페이지에서도 추가할 수 있습니다.</p><SignupEmailVerification id="social-signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="social" optional /></details>
+        <details className="social-signup-optional-email" open><summary>이메일 추가 (선택)</summary><p>이메일을 입력하면 인증 후 연락·복구용으로 저장됩니다. 나중에 마이페이지에서도 추가할 수 있습니다.</p><SignupEmailVerification id="social-signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="social" optional /></details>
         <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} onDocumentsChange={setDocumentVersions} onAllChange={checked => { setTerms(checked); setPrivacy(checked); setMarketing(checked); }} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); }} />
         {message && <p className="member-login-error" role="alert">{message}</p>}
         {signupStatus === 'blocked' && <p className="member-login-error" role="status">현재 간편 신규 가입이 비활성화되어 있습니다.</p>}
