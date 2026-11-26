@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminListState } from './useAdminListState';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { BusinessImage } from '../../components/BusinessImage';
 import { Pagination } from '../../components/Pagination';
@@ -15,9 +16,9 @@ const publicationText: Record<string,string> = { hidden:'비공개', published:'
 const operationText: Record<string,string> = { active:'운영 중', suspended:'운영 중지', deleted:'삭제됨' };
 
 export function AdminBusinessCards({ categories, refreshKey, onCreate, onEdit }: { categories: Category[]; refreshKey: number; onCreate: () => void; onEdit: (idx: number) => void }) {
-  const [draft, setDraft] = useState(emptyFilters);
-  const [filters, setFilters] = useState(emptyFilters);
-  const [page, setPage] = useState(1);
+  const [filters, setFilters] = useAdminListState('businesses:filters', emptyFilters);
+  const [draft, setDraft] = useState(filters);
+  const [page, setPage] = useAdminListState('businesses:page', 1);
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState('');
   const [visibilityError, setVisibilityError] = useState('');

@@ -26,7 +26,15 @@ const LEGACY_SIGN_EXISTS = sql`EXISTS (SELECT 1 FROM legacy_sign_mappings lm WHE
 
 // 같은 승인·공개 조건을 목록, 검색, 상세 조회에 적용한다.
 export const PUBLIC_BUSINESS_CONDITION = sql`b.approval_status = 'approved' AND b.publication_status = 'published' AND b.operational_status = 'active'`;
-const PUBLISHED_MINI_HOME = sql`mh.business_idx = b.idx AND mh.visibility_status = 'published'`;
+export const MINI_HOME_JOIN = sql`LEFT JOIN business_minihomes mh ON mh.business_idx = b.idx`;
+// 별도 설정이 없는 업체는 업체 코드로 미니홈을 제공하되, 이미 발급된 주소와 충돌하지 않게 한다.
+export const PUBLIC_MINI_HOME_CODE = sql`CASE
+  WHEN mh.visibility_status = 'published' THEN mh.public_code
+  WHEN mh.idx IS NULL AND NOT EXISTS (
+    SELECT 1 FROM business_minihomes reserved WHERE reserved.public_code = b.business_code
+  ) THEN b.business_code
+END`;
+const DETAIL_COLUMNS = sql`b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, b.name, b.service_regions AS serviceRegions, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl, b.sns_links AS snsLinks`;
 
 function escapeLike(value: string): string { return value.replace(/[!%_]/g, character => `!${character}`); }
 
@@ -89,16 +97,19 @@ export class BusinessRepository {
   }
 
   async findByCode(code: string): Promise<BusinessRow | null> {
-    const result = await sql<BusinessRow>`SELECT b.idx, b.business_code AS businessCode, ${LEGACY_SIGN_EXISTS} AS legacySign, b.name, b.description, b.service_regions AS serviceRegions, b.postcode, b.address, b.address_detail AS addressDetail, b.latitude, b.longitude, b.kakao_place_id AS kakaoPlaceId, b.phone, b.email, b.website_url AS websiteUrl, b.sns_links AS snsLinks, mh.public_code AS miniHomeCode FROM businesses b LEFT JOIN business_minihomes mh ON ${PUBLISHED_MINI_HOME} WHERE ${PUBLIC_BUSINESS_CONDITION} AND b.business_code = ${code} LIMIT 1`.execute(this.database.db);
+    const result = await sql<BusinessRow>`SELECT ${DETAIL_COLUMNS}, b.description, ${PUBLIC_MINI_HOME_CODE} AS miniHomeCode FROM businesses b ${MINI_HOME_JOIN} WHERE ${PUBLIC_BUSINESS_CONDITION} AND b.business_code = ${code} LIMIT 1`.execute(this.database.db);
     return result.rows[0] ?? null;
   }
 
   async findPublicMiniHome(code: string) {
     // 주소를 직접 열어도 업체와 미니홈이 모두 공개 상태여야 한다.
-    const result = await sql<{ businessCode: string; name: string; introduction: string | null }>`
-      SELECT b.business_code AS businessCode, b.name, COALESCE(mh.introduction, b.description) AS introduction
-      FROM business_minihomes mh JOIN businesses b ON ${PUBLISHED_MINI_HOME}
-      WHERE mh.public_code = ${code} AND ${PUBLIC_BUSINESS_CONDITION} LIMIT 1
+    const result = await sql<BusinessRow & { publicCode: string }>`
+      SELECT ${DETAIL_COLUMNS}, ${PUBLIC_MINI_HOME_CODE} AS publicCode, COALESCE(mh.introduction, b.description) AS description
+      FROM businesses b ${MINI_HOME_JOIN}
+      WHERE b.idx IN (
+        SELECT business_idx FROM business_minihomes WHERE public_code = ${code}
+        UNION SELECT idx FROM businesses WHERE business_code = ${code}
+      ) AND ${PUBLIC_MINI_HOME_CODE} = ${code} AND ${PUBLIC_BUSINESS_CONDITION} LIMIT 1
     `.execute(this.database.db);
     return result.rows[0] ?? null;
   }

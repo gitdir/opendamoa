@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service';
-import { PUBLIC_BUSINESS_CONDITION } from './business.repository';
+import { MINI_HOME_JOIN, PUBLIC_BUSINESS_CONDITION, PUBLIC_MINI_HOME_CODE } from './business.repository';
 
 type EventType = 'detail_view' | 'minihome_view' | 'phone_click';
 type BusinessEventRow = { idx: number; phone: string | null };
@@ -21,7 +21,7 @@ export class BusinessEventRepository {
       return await this.database.db.transaction().execute(async trx => {
         const business = (await sql<BusinessEventRow>`SELECT b.idx, b.phone FROM businesses b WHERE ${PUBLIC_BUSINESS_CONDITION} AND b.business_code = ${code} LIMIT 1 FOR UPDATE`.execute(trx)).rows[0];
         if (!business) throw new NotFoundException('업체를 찾을 수 없습니다.');
-        if (source === 'minihome' && !(await sql`SELECT idx FROM business_minihomes WHERE business_idx=${business.idx} AND visibility_status='published' LIMIT 1`.execute(trx)).rows.length) throw new NotFoundException('미니홈을 찾을 수 없습니다.');
+        if (source === 'minihome' && !(await sql`SELECT b.idx FROM businesses b ${MINI_HOME_JOIN} WHERE b.idx=${business.idx} AND ${PUBLIC_MINI_HOME_CODE} IS NOT NULL`.execute(trx)).rows.length) throw new NotFoundException('미니홈을 찾을 수 없습니다.');
         if (eventType === 'phone_click' && !/^[+\d][\d\s().-]{5,29}$/.test(business.phone?.trim() ?? '')) throw new NotFoundException('전화번호를 찾을 수 없습니다.');
         // 이벤트 삽입과 누적 수 증가는 같은 트랜잭션에서 처리해 수치가 어긋나지 않게 한다.
         await sql`INSERT INTO business_stat_events (business_idx, event_type, source_page, dedupe_key, occurred_at) VALUES (${business.idx}, ${eventType}, ${source}, ${dedupeKey}, UTC_TIMESTAMP(6))`.execute(trx);

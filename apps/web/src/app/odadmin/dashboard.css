@@ -1,12 +1,11 @@
 .admin-operations-dashboard { display:grid; gap:22px; min-width:0; width:100%; color:#172849; }
-.dashboard-heading,.dashboard-section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.dashboard-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .dashboard-heading h2 { margin:0; font-size:20px; }
 .dashboard-heading p { margin-top:4px; color:#64748b; font-size:13px; }
 .dashboard-heading > span,.dashboard-note { color:#64748b; font-size:12px; }
-.admin-operations-dashboard section > h3,.dashboard-section-heading h3 { margin:0 0 10px; font-size:18px; font-weight:700; }
-.dashboard-section-heading a { font-size:13px; color:#c8233d; }
+.admin-operations-dashboard section > h3 { margin:0 0 10px; font-size:18px; font-weight:700; }
 .dashboard-pending-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
-.dashboard-pending-card,.dashboard-metric,.dashboard-chart-panel,.dashboard-work-queue,.dashboard-empty,.dashboard-unavailable,.dashboard-loading { min-width:0; padding:14px; border:1px solid #e0e7f0; border-radius:9px; background:#fff; }
+.dashboard-pending-card,.dashboard-metric,.dashboard-work-queue,.dashboard-empty,.dashboard-unavailable,.dashboard-loading { min-width:0; padding:14px; border:1px solid #e0e7f0; border-radius:9px; background:#fff; }
 .dashboard-pending-card { display:grid; gap:5px; color:#172849; text-decoration:none; }
 .dashboard-pending-card:hover { border-color:#e82940; }
 .dashboard-pending-card span,.dashboard-metric span { color:#52617b; font-size:13px; }
@@ -16,14 +15,6 @@
 .dashboard-business-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .dashboard-metric { display:grid; gap:6px; color:#172849; text-decoration:none; }
 .dashboard-metric strong { font-size:21px; }
-.dashboard-chart-panel { margin-top:10px; }
-.dashboard-chart-panel h4 { font-size:14px; font-weight:700; }
-.dashboard-chart svg { display:block; width:100%; max-height:215px; }
-.dashboard-chart text { fill:#64748b; font-size:11px; }
-.dashboard-chart-legend { display:flex; justify-content:center; gap:16px; font-size:12px; }
-.dashboard-chart-legend span { display:inline-flex; align-items:center; gap:5px; }
-.dashboard-chart-legend i { width:9px; height:9px; border-radius:50%; }
-.dashboard-chart-legend .is-uv { background:#e82940; }.dashboard-chart-legend .is-pv { background:#244b82; }
 .dashboard-note { margin-top:8px; line-height:1.5; }
 .dashboard-work-queue { overflow-x:auto; padding:0; }
 .dashboard-work-queue table { width:100%; border-collapse:collapse; font-size:13px; }

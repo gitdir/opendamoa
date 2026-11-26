@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminListState } from './useAdminListState';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Pagination } from '../../components/Pagination';
 
@@ -25,9 +26,9 @@ const statusLabel=(value:string)=>value==='pending'?'입금 확인 대기':value
 const typeLabel=(value:string)=>value==='renewal'?'연장':'신규';
 
 export function AdminPaidApplications(){
-  const [draft,setDraft]=useState<Filters>(emptyFilters);
-  const [filters,setFilters]=useState<Filters>(emptyFilters);
-  const [page,setPage]=useState(1);
+  const [filters,setFilters] = useAdminListState<Filters>('paid-applications:filters', emptyFilters);
+  const [draft,setDraft] = useState(filters);
+  const [page,setPage]=useAdminListState('paid-applications:page', 1);
   const [result,setResult]=useState<Result|null>(null);
   const [selected,setSelected]=useState<Application|null>(null);
   const [history,setHistory]=useState<History[]>([]);

@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminListState } from './useAdminListState';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { SkeletonRegion, SkeletonTableRows } from '../../components/Skeleton';
 import { Pagination } from '../../components/Pagination';
@@ -21,8 +22,8 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
 }
 
 export function AdminMembers() {
-  const [filters, setFilters] = useState({ q: '', memberType: '', statusCode: '', page: 1 });
-  const [draft, setDraft] = useState({ q: '', memberType: '', statusCode: '' });
+  const [filters, setFilters] = useAdminListState('users:filters', { q: '', memberType: '', statusCode: '', page: 1 });
+  const [draft, setDraft] = useState({ q: filters.q, memberType: filters.memberType, statusCode: filters.statusCode });
   const [list, setList] = useState<MemberList | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

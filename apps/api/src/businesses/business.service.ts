@@ -66,7 +66,9 @@ export class BusinessService {
   async miniHome(code: string) {
     const miniHome = this.isMiniHomeCode(code) ? await this.repository.findPublicMiniHome(code) : null;
     if (!miniHome) throw new NotFoundException('미니홈을 찾을 수 없습니다.');
-    return miniHome;
+    const [{ name, description: introduction, serviceRegions, services, location, representativeImage, contact }] =
+      await this.repository.enrich([miniHome], true);
+    return { publicCode: miniHome.publicCode, businessCode: miniHome.businessCode, name, introduction, serviceRegions, services, location, representativeImage, phone: contact?.phone ?? null, links: contact?.links ?? [] };
   }
 
   async portfolios(code: string): Promise<PublicPortfolio[]> {

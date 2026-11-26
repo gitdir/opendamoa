@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminListState } from './useAdminListState';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Pagination } from '../../components/Pagination';
 import './landing-customers.css';
@@ -28,9 +29,9 @@ async function request<T>(path:string,method='GET',body?:unknown):Promise<T> {
 }
 
 export function AdminLandingCustomers() {
-  const [filters,setFilters]=useState<Filter>(emptyFilter);
-  const [applied,setApplied]=useState<Filter>(emptyFilter);
-  const [page,setPage]=useState(1);
+  const [applied,setApplied] = useAdminListState<Filter>('landing-customers:filters', emptyFilter);
+  const [filters,setFilters] = useState(applied);
+  const [page,setPage]=useAdminListState('landing-customers:page', 1);
   const [result,setResult]=useState<Result|null>(null);
   const [summary,setSummary]=useState<Summary|null>(null);
   const [reload,setReload]=useState(0);

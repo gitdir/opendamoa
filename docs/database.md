@@ -27,7 +27,7 @@ MySQL 8.4 / InnoDB / utf8mb4. `database/migrations/`의 번호순 SQL 파일이 
 | inquiry_commissions | 문의별 수수료 |
 | favorites | 사용자 업체 찜 |
 
-모든 관계는 `*_idx` 외래 키를 사용한다. 업체 관리자 관계는 `(business_idx,user_idx)`, 업체 카테고리와 찜도 쌍 고유 키로 중복을 막는다. 한 파트너는 여러 업체를 관리할 수 있다. `business_minihomes.business_idx`와 `inquiry_commissions.inquiry_idx`는 각각 고유하다. 공개 주소는 사용자 `/member/{user_code}`, 업체 `/business/{business_code}`, 미니홈 `/home/{public_code}`를 사용한다. 사용자와 업체 코드는 각각 12자리 Base62로 서버에서 암호학적 난수로 생성하고 생성 후 변경하지 않는다. 내부 `idx`는 관계와 조인에만 사용하며 공개 식별자로 사용하지 않는다. 공개 코드는 인증·인가 수단이 아니다.
+모든 관계는 `*_idx` 외래 키를 사용한다. 업체 관리자 관계는 `(business_idx,user_idx)`, 업체 카테고리와 찜도 쌍 고유 키로 중복을 막는다. 한 파트너는 여러 업체를 관리할 수 있다. `business_minihomes.business_idx`와 `inquiry_commissions.inquiry_idx`는 각각 고유하다. 공개 주소는 사용자 `/member/{user_code}`, 업체 `/business/{business_code}`, 미니홈 `/minihome/{public_code}`를 사용한다. 사용자와 업체 코드는 각각 12자리 Base62로 서버에서 암호학적 난수로 생성하고 생성 후 변경하지 않는다. 내부 `idx`는 관계와 조인에만 사용하며 공개 식별자로 사용하지 않는다. 공개 코드는 인증·인가 수단이 아니다.
 
 업체는 연결 사용자가 0명이어도 유효하다. `business_managers`의 `(business_idx,user_idx)` 고유 키가 중복 연결을 막는다. 일반 사용자와 파트너는 계정 세션을 통해 본인을 확인하고 연결된 업체만 수정한다. 시공사례 수정·삭제·공개 변경은 사례의 `business_idx`와 관리자 연결을 함께 확인한다. 관리자는 모든 업체를 관리한다. 신청 승인에서는 `business_applications` 행을 잠그고 업체, 카테고리, 신청자 관리 관계를 한 트랜잭션에서 만든다. 중복 심사는 거절한다. 업체 운영 상태 `active/suspended/deleted` 중 공개 목록에는 `active`만 포함한다. 업체와 시공사례의 `deleted`는 관계와 이관 기록을 보존하는 논리 삭제다.
 

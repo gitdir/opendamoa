@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminListState } from './useAdminListState';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BusinessImage } from '../../components/BusinessImage';
 import { Pagination } from '../../components/Pagination';
@@ -26,9 +27,9 @@ async function request<T>(path:string,method='GET',body?:unknown):Promise<T>{
 }
 
 export function AdminPortfolioCards({businesses}:{businesses:Business[]}){
-  const [draft,setDraft]=useState<Filters>(emptyFilters);
-  const [filters,setFilters]=useState<Filters>(emptyFilters);
-  const [page,setPage]=useState(1);
+  const [filters,setFilters] = useAdminListState<Filters>('portfolios:filters', emptyFilters);
+  const [draft,setDraft] = useState(filters);
+  const [page,setPage]=useAdminListState('portfolios:page', 1);
   const [list,setList]=useState<List|null>(null);
   const [reload,setReload]=useState(0);
   const [error,setError]=useState('');

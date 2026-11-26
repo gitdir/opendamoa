@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminListState } from './useAdminListState';
 import { useEffect, useState, type FormEvent } from 'react';
 import { BusinessImage } from '../../components/BusinessImage';
 import { Pagination } from '../../components/Pagination';
@@ -26,9 +27,9 @@ function imageUrl(applicationIdx:number, imageIdx:number) {
 }
 
 export function AdminBusinessApplications({ categories }: { categories:Array<{ idx:number; name:string; statusCode:string }> }) {
-  const [draft, setDraft] = useState({ q:'', status:'' });
-  const [filters, setFilters] = useState({ q:'', status:'' });
-  const [page, setPage] = useState(1);
+  const [filters, setFilters] = useAdminListState('applications:filters', { q:'', status:'' });
+  const [draft, setDraft] = useState(filters);
+  const [page, setPage] = useAdminListState('applications:page', 1);
   const [data, setData] = useState<Page | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

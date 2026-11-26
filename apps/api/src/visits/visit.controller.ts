@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { AdminGuard, assertTrustedOrigin } from '../admin/auth/admin.guard';
 import { cookieToken } from '../admin/auth/admin.guard';
 import { VISITOR_COOKIE, VisitService } from './visit.service';
@@ -28,5 +28,5 @@ export class AdminSiteStatsController {
   @Get()
   summary() { return this.visits.summary(); }
   @Get('report')
-  report() { return this.visits.report(); }
+  report(@Query('start') start?: string, @Query('end') end?: string) { return this.visits.report(undefined, start, end); }
 }

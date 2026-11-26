@@ -34,7 +34,12 @@ export class BusinessMembershipRepository {
 
   async list(input: { q: string; status: string; sort: 'newest' | 'oldest'; page: number; size: number }) {
     const term = `%${input.q}%`;
-    const filter = sql`WHERE u.member_type='business' ${input.status ? sql`AND p.status_code=${input.status}` : sql``} ${input.q ? sql`AND (u.display_name LIKE ${term} OR u.login_id LIKE ${term} OR u.email LIKE ${term} OR p.business_name LIKE ${term} OR p.business_registration_number LIKE ${term} OR p.contact_name LIKE ${term})` : sql``}`;
+    // 로그인 ID와 사업자번호는 ASCII 전용이므로 한글 등 비ASCII 검색어는 해당 열과 비교하지 않는다.
+    const asciiMatches = /^[\x00-\x7F]*$/.test(input.q)
+      ? sql`OR u.login_id LIKE ${term} OR p.business_registration_number LIKE ${term}`
+      : sql``;
+    const filter = sql`WHERE u.member_type='business' ${input.status ? sql`AND p.status_code=${input.status}` : sql``}
+      ${input.q ? sql`AND (u.display_name LIKE ${term} OR u.email LIKE ${term} OR p.business_name LIKE ${term} OR p.contact_name LIKE ${term} ${asciiMatches})` : sql``}`;
     const total = (await sql<{ total: number }>`SELECT COUNT(*) AS total FROM partner_applications p JOIN users u ON u.idx=p.user_idx ${filter}`.execute(this.database.db)).rows[0]?.total ?? 0;
     const order = input.sort === 'oldest' ? sql`ASC` : sql`DESC`;
     const items = (await sql<Omit<ApplicationRow, 'userIdx' | 'certificateKey'> & { hasCertificate: boolean }>`SELECT p.idx,u.user_code AS userCode,u.display_name AS displayName,u.login_id AS loginId,u.email,p.business_name AS businessName,p.business_registration_number AS registrationNumber,(p.certificate_storage_key IS NOT NULL) AS hasCertificate,p.contact_name AS contactName,p.contact_phone AS contactPhone,p.address,p.postcode,p.address_detail AS addressDetail,p.notes,p.status_code AS statusCode,p.rejection_reason AS rejectionReason,p.business_idx AS businessIdx,p.created_at AS createdAt FROM partner_applications p JOIN users u ON u.idx=p.user_idx ${filter} ORDER BY p.created_at ${order},p.idx ${order} LIMIT ${input.size} OFFSET ${(input.page - 1) * input.size}`.execute(this.database.db)).rows;

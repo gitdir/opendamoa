@@ -55,19 +55,31 @@ export class VisitService {
     return { today: daily[6], last7Days: { uv: weeklyUv, pv: daily.reduce((sum, row) => sum + row.pv, 0) }, daily };
   }
 
-  async report(now = new Date()) {
+  async report(now = new Date(), start?: string, end?: string) {
     const today = seoulDate(now);
-    const day = Date.parse(`${today}T00:00:00Z`);
-    const dates = Array.from({ length: 30 }, (_, index) => new Date(day - (29 - index) * 86400000).toISOString().slice(0, 10));
-    const endDate = new Date(day + 86400000).toISOString().slice(0, 10);
+    const dayMs = 86400000;
+    const dateText = (value: number) => new Date(value).toISOString().slice(0, 10);
+    const todayMs = Date.parse(`${today}T00:00:00Z`);
+    const startMs = start === undefined ? todayMs - 29 * dayMs : Date.parse(`${start}T00:00:00Z`);
+    const endMs = end === undefined ? todayMs : Date.parse(`${end}T00:00:00Z`);
+    const days = (endMs - startMs) / dayMs + 1;
+    if ((start === undefined) !== (end === undefined)
+      || !Number.isFinite(days) || days < 1 || days > 366 || endMs > todayMs
+      || (start !== undefined && dateText(startMs) !== start)
+      || (end !== undefined && dateText(endMs) !== end)) {
+      throw new BadRequestException('조회 기간은 오늘까지의 날짜로 최대 366일을 선택해 주세요.');
+    }
+    const dates = Array.from({ length: days }, (_, index) => dateText(startMs + index * dayMs));
+    const endExclusive = endMs + dayMs;
+    // 선택한 종료일 전체를 포함하도록 한국 시간 기준 다음 날 자정을 상한으로 사용한다.
     const mysqlUtc = (value: number) => new Date(value - 9 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
-    const raw = await this.repository.report(dates[0], endDate, mysqlUtc(day - 29 * 86400000), mysqlUtc(day + 86400000));
+    const raw = await this.repository.report(dates[0], dateText(endExclusive), mysqlUtc(startMs), mysqlUtc(endExclusive));
     const byDate = new Map(raw.daily.map(row => [row.date, row]));
     const daily = dates.map(date => ({ date, uv: Number(byDate.get(date)?.uv ?? 0), pv: Number(byDate.get(date)?.pv ?? 0) }));
     const pv = daily.reduce((sum, row) => sum + row.pv, 0);
     const eventCount = (type: string) => Number(raw.events.find(row => row.type === type)?.count ?? 0);
     const general = Number(raw.members.find(row => row.type === 'general')?.count ?? 0);
     const business = Number(raw.members.find(row => row.type === 'business')?.count ?? 0);
-    return { period: { start: dates[0], end: today, days: 30 }, summary: { uv: raw.uv, pv, detailViews: eventCount('detail_view'), phoneClicks: eventCount('phone_click'), minihomeViews: eventCount('minihome_view'), averageDailyVisitors: daily.reduce((sum, row) => sum + row.uv, 0) / 30, pagesPerVisitor: raw.uv ? pv / raw.uv : 0, newMembers: general + business, generalMembers: general, businessMembers: business }, daily, pages: raw.pages.map(row => ({ path: row.path, pv: Number(row.pv), share: pv ? Number(row.pv) / pv : 0 })), sources: raw.sources.map(row => ({ source: row.source ?? 'uncollected', count: Number(row.count) })), topViews: raw.topViews.map(row => ({ ...row, count: Number(row.count) })), topCalls: raw.topCalls.map(row => ({ ...row, count: Number(row.count) })), operations: Object.fromEntries(Object.entries(raw.operations ?? {}).map(([key, value]) => [key, Number(value)])) };
+    return { period: { start: dates[0], end: dates[days - 1], days }, summary: { uv: raw.uv, pv, detailViews: eventCount('detail_view'), phoneClicks: eventCount('phone_click'), minihomeViews: eventCount('minihome_view'), averageDailyVisitors: daily.reduce((sum, row) => sum + row.uv, 0) / days, pagesPerVisitor: raw.uv ? pv / raw.uv : 0, newMembers: general + business, generalMembers: general, businessMembers: business }, daily, pages: raw.pages.map(row => ({ path: row.path, pv: Number(row.pv), share: pv ? Number(row.pv) / pv : 0 })), sources: raw.sources.map(row => ({ source: row.source ?? 'uncollected', count: Number(row.count) })), topViews: raw.topViews.map(row => ({ ...row, count: Number(row.count) })), topCalls: raw.topCalls.map(row => ({ ...row, count: Number(row.count) })), operations: Object.fromEntries(Object.entries(raw.operations ?? {}).map(([key, value]) => [key, Number(value)])) };
   }
 }

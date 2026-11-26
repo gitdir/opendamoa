@@ -1,4 +1,5 @@
 'use client';
+import { useAdminListState } from './useAdminListState';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pagination } from '../../components/Pagination';
 
@@ -31,8 +32,8 @@ async function certificateBlob(idx: number, signal: AbortSignal): Promise<Blob> 
 
 export function AdminPartnerApplications({ businesses, categories }: { businesses: Business[]; categories: Category[] }) {
   const [list, setList] = useState<List>({ items: [], total: 0, page: 1, pageSize: 20 });
-  const [filters, setFilters] = useState({ q: '', status: '', sort: 'newest', page: 1 });
-  const [draftFilters, setDraftFilters] = useState({ q: '', status: '', sort: 'newest' });
+  const [filters, setFilters] = useAdminListState('partner-applications:filters', { q: '', status: '', sort: 'newest', page: 1 });
+  const [draftFilters, setDraftFilters] = useState({ q: filters.q, status: filters.status, sort: filters.sort });
   const [selected, setSelected] = useState<Application | null>(null);
   const [form, setForm] = useState<Editable | null>(null);
   const [certificate, setCertificate] = useState<File | null>(null);

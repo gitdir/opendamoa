@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminListState } from './useAdminListState';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Pagination } from '../../components/Pagination';
 import './toss-pos-leads.css';
@@ -62,9 +63,9 @@ function LeadTable({ result, drafts, onChange, onDetail }: {
 }
 
 export function AdminTossPosLeads() {
-  const [filter,setFilter] = useState<Filter>(emptyFilter);
-  const [applied,setApplied] = useState<Filter>(emptyFilter);
-  const [page,setPage] = useState(1);
+  const [applied,setApplied] = useAdminListState<Filter>('toss-pos:filters', emptyFilter);
+  const [filter,setFilter] = useState(applied);
+  const [page,setPage] = useAdminListState('toss-pos:page', 1);
   const [result,setResult] = useState<Result | null>(null);
   const [drafts,setDrafts] = useState<Record<string,Draft>>({});
   const [selected,setSelected] = useState<Lead | null>(null);

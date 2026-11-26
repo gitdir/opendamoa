@@ -4,8 +4,10 @@
 .business-detail-heading h1 { display:flex; align-items:center; gap:10px; font-size:var(--font-business-detail-section); font-weight:800; }
 .business-detail-heading h1::before { content:""; width:4px; height:20px; border-radius:2px; background:#cbd5e1; }
 .business-detail-utility { display:flex; gap:8px; }
-.business-detail-mini-home { gap:5px; }
 .business-detail-utility a,.board-story-list-actions button { display:inline-flex; min-height:34px; align-items:center; padding:0 12px; border:1px solid #dce4ee; border-radius:7px; background:#f8fafc; font-size:var(--font-business-detail-meta); color:#34435e; }
+.business-detail-utility .business-detail-mini-home { gap:5px; border-color:transparent; border-radius:8px; background:#142B52; color:#fff; transition:background-color 150ms ease; }
+.business-detail-utility .business-detail-mini-home:hover { background-color:#203b66; }
+.business-detail-mini-home-arrow { opacity:.75; }
 .business-detail-heading-actions { flex-wrap:wrap; }
 .business-detail-heading-actions .business-detail-utility { flex-wrap:wrap; justify-content:flex-end; margin-left:auto; }
 .business-detail-card,.business-detail-section { border:1px solid #e0e7f0; border-radius:12px; background:#fff; }

@@ -92,6 +92,23 @@ test('30-day report uses period-distinct UV and fills days without visits', asyn
   assert.equal(report.daily.at(-1).date, '2026-11-02');
 });
 
+test('custom report includes both selected Seoul dates and validates the range before querying', async () => {
+  const calls = [];
+  const service = new VisitService({ report: async (...args) => {
+    calls.push(args);
+    return { daily: [{ date: '2026-11-02', uv: 3, pv: 4 }], uv: 3, pages: [], sources: [], events: [], topViews: [], topCalls: [], members: [] };
+  } });
+  const now = new Date('2026-11-01T15:00:00Z');
+  const report = await service.report(now, '2026-11-01', '2026-11-02');
+  assert.deepEqual(calls, [['2026-11-01', '2026-11-03', '2026-10-31 15:00:00', '2026-11-02 15:00:00']]);
+  assert.deepEqual(report.period, { start: '2026-11-01', end: '2026-11-02', days: 2 });
+  assert.equal(report.summary.averageDailyVisitors, 1.5);
+  for (const [start, end] of [['2026-02-30', '2026-03-02'], ['2026-11-02', '2026-11-01'], ['2026-11-01', '2026-11-03'], ['2024-01-01', '2026-11-02'], ['2026-11-01']]) {
+    await assert.rejects(service.report(now, start, end), { status: 400 });
+  }
+  assert.equal(calls.length, 1);
+});
+
 test('referrer records only a coarse source category', async () => {
   const sources = [];
   const service = new VisitService({ recentCount: async () => 0, record: async (_date, _hash, _navigationId, _path, source) => { sources.push(source); } });
