@@ -98,7 +98,8 @@ export default function SocialSignupPage() {
     if (!signupAvailable) { window.alert('필수 약관 문서가 준비되지 않아 회원가입할 수 없습니다.'); return; }
     setWorking(true);
     try {
-      await post('/account/social/register', { displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing, consentVersions: documentVersions });
+      const account = await post<LocalAccount>('/account/social/register', { displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing, consentVersions: documentVersions });
+      window.dispatchEvent(new CustomEvent('opendamoa:login-succeeded', { detail: { ...account, memberType: 'general' } }));
       router.replace('/partner');
     } catch (error) { window.alert(error instanceof Error ? error.message : '회원가입에 실패했습니다.'); }
     finally { setWorking(false); }

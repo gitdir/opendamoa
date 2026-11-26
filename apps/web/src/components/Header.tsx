@@ -60,10 +60,17 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
       void loadAccount();
     }
     void loadAccount();
+    const restoreAccount = (event: PageTransitionEvent) => { if (event.persisted) void loadAccount(); };
     window.addEventListener('focus', loadAccount);
+    window.addEventListener('pageshow', restoreAccount);
     window.addEventListener('opendamoa:login-succeeded', loginSucceeded);
-    return () => { active = false; window.removeEventListener('focus', loadAccount); window.removeEventListener('opendamoa:login-succeeded', loginSucceeded); };
-  }, []);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', loadAccount);
+      window.removeEventListener('pageshow', restoreAccount);
+      window.removeEventListener('opendamoa:login-succeeded', loginSucceeded);
+    };
+  }, [pathname]);
   async function logout() {
     if (loggingOut) return;
     setLoggingOut(true); setLogoutError('');
