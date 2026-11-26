@@ -5,13 +5,18 @@ const {BoardService,verifiedUpload}=require('../dist/boards/board.service.js');
 const board={idx:1,code:'notice',name:'공지',boardType:'list',statusCode:'active',readPermission:'public',writePermission:'member',postsPerPage:20,displayOrder:0};
 const post={idx:5,boardIdx:1,authorUserIdx:10,title:'제목',body:'본문',statusCode:'published',isNotice:0,views:0};
 const request=cookie=>({headers:{cookie}});
-function service(){
+function service(boardEntry=board){
   const saves=[];
-  const repository={board:async()=>board,boardByIdx:async()=>board,boards:async()=>[board],saveBoard:async()=>{},post:async()=>post,userIdx:async()=>1,attachments:async()=>[],savePost:async input=>{saves.push(input);return 5},list:async()=>({items:[],total:0,totalPages:0,page:1}),adjacent:async()=>null,view:async()=>{},deletePost:async()=>{}};
+  const repository={board:async()=>boardEntry,boardByIdx:async()=>boardEntry,boards:async()=>[boardEntry],saveBoard:async()=>{},post:async()=>post,userIdx:async()=>1,attachments:async()=>[],savePost:async input=>{saves.push(input);return 5},list:async()=>({items:[],total:0,totalPages:0,page:1}),adjacent:async()=>null,view:async()=>{},deletePost:async()=>[]};
   const accounts={current:async token=>{if(token==='member')return {userIdx:10};if(token==='other')return {userIdx:11};throw Error('unauthorized')}};
   const admins={current:async token=>{if(token==='admin')return {userCode:'admin'};throw Error('unauthorized')}};
   return {service:new BoardService(repository,accounts,admins),saves};
 }
+test('스토리 삭제는 활성 관리자만 할 수 있다',async()=>{
+  const {service:boards}=service({...board,code:'story',writePermission:'admin'});
+  await assert.rejects(boards.removePost('story',5,request('opendamoa_account_session=member')),{status:403});
+  assert.deepEqual(await boards.removePost('story',5,request('opendamoa_account_session=admin')),{status:'ok'});
+});
 test('anonymous and another member cannot write, edit, or delete an owned post',async()=>{
   const {service:boards}=service();
   await assert.rejects(boards.savePost('notice',request(),{title:'a',body:'b'}),{status:403});
