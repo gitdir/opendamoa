@@ -106,6 +106,8 @@ export class BoardService {
     if (board.readPermission === 'member' && !actor.userIdx && !actor.admin) throw new UnauthorizedException('읽기 권한이 없습니다.');
     return { board, actor, canWrite:actor.admin || (board.writePermission === 'member' && !!actor.userIdx) };
   }
+  latestPublicStories() { return this.repository.latestPublicStories(); }
+
   async list(code:string, request:RequestLike, pageInput:unknown, queryInput:unknown) {
     const {board,actor,canWrite} = await this.board(code,request);
     const page = Number(pageInput ?? 1), query = text(queryInput,100);

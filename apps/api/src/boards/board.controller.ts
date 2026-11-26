@@ -45,6 +45,8 @@ export class AdminBoardController {
 @Controller('boards')
 export class BoardController {
   constructor(private readonly service:BoardService) {}
+  @Get('story/latest') @Header('Cache-Control', 'no-store')
+  latestPublicStories() { return this.service.latestPublicStories(); }
   @Get(':code') @Header('Cache-Control','private, no-store') list(@Param('code') code:string,@Req() request:RequestLike,@Query('page') page?:string,@Query('q') query?:string) { return this.service.list(code,request,page,query); }
   @Get(':code/:idx') @Header('Cache-Control','private, no-store') post(@Param('code') code:string,@Param('idx',ParseIntPipe) idx:number,@Req() request:RequestLike,@Query('count') count?:string) { return this.service.post(code,idx,request,count!=='0'); }
   @Post(':code') create(@Param('code') code:string,@Req() request:RequestLike,@Body() body:Record<string,unknown>) { assertTrustedOrigin(request); return this.service.savePost(code,request,body ?? {}); }

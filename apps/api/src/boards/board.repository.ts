@@ -7,7 +7,8 @@ export type BoardRow = { idx: number; code: string; name: string; boardType: 'li
 export type PostRow = { idx: number; boardIdx: number; authorUserIdx: number; authorName: string; title: string; body: string; bodyFormat: 'text' | 'html'; statusCode: 'published' | 'hidden'; isNotice: number; views: number; createdAt: string; updatedAt: string; thumbnail: string | null };
 export type AttachmentRow = { idx: number; postIdx: number; storedName: string; originalName: string; mimeType: string; fileSize: number; isThumbnail: number };
 const fields = sql`idx,code,name,board_type AS boardType,status_code AS statusCode,read_permission AS readPermission,write_permission AS writePermission,posts_per_page AS postsPerPage,display_order AS displayOrder`;
-const postFields = sql`p.idx,p.board_idx AS boardIdx,p.author_user_idx AS authorUserIdx,u.display_name AS authorName,p.title,p.body,p.body_format AS bodyFormat,p.status_code AS statusCode,p.is_notice AS isNotice,p.views,p.created_at AS createdAt,p.updated_at AS updatedAt,(SELECT CONCAT('/boards/files/',a.idx) FROM board_attachments a WHERE a.post_idx=p.idx AND a.mime_type IN ('image/jpeg','image/png','image/webp','image/gif') ORDER BY a.is_thumbnail DESC,a.idx LIMIT 1) AS thumbnail`;
+const thumbnail = sql`(SELECT CONCAT('/boards/files/',a.idx) FROM board_attachments a WHERE a.post_idx=p.idx AND a.mime_type IN ('image/jpeg','image/png','image/webp','image/gif') ORDER BY a.is_thumbnail DESC,a.idx LIMIT 1)`;
+const postFields = sql`p.idx,p.board_idx AS boardIdx,p.author_user_idx AS authorUserIdx,u.display_name AS authorName,p.title,p.body,p.body_format AS bodyFormat,p.status_code AS statusCode,p.is_notice AS isNotice,p.views,p.created_at AS createdAt,p.updated_at AS updatedAt,${thumbnail} AS thumbnail`;
 
 @Injectable()
 export class BoardRepository {
@@ -30,6 +31,16 @@ export class BoardRepository {
     const count = (await sql<{total:number}>`SELECT COUNT(*) AS total FROM board_posts p JOIN users u ON u.idx=p.author_user_idx WHERE p.board_idx=${boardIdx} ${visibility} ${filter}`.execute(this.database.db)).rows[0]?.total ?? 0;
     const rows = (await sql<PostRow>`SELECT ${postFields} FROM board_posts p JOIN users u ON u.idx=p.author_user_idx WHERE p.board_idx=${boardIdx} ${visibility} ${filter} ORDER BY p.is_notice DESC,p.idx DESC LIMIT ${size} OFFSET ${(page-1)*size}`.execute(this.database.db)).rows;
     return { items: rows, page, total: Number(count), totalPages: Math.ceil(Number(count)/size) };
+  }
+  async latestPublicStories() {
+    // 게시 시각 열이 없는 게시판은 생성 시각을 기준으로 정렬하고 동일 시각은 게시글 번호로 순서를 고정한다.
+    return (await sql<Pick<PostRow, 'idx' | 'title' | 'thumbnail'>>`
+      SELECT p.idx, p.title, ${thumbnail} AS thumbnail
+      FROM board_posts p JOIN boards b ON b.idx = p.board_idx
+      WHERE b.code = 'story' AND b.status_code = 'active' AND b.read_permission = 'public'
+        AND p.status_code = 'published' AND p.created_at <= UTC_TIMESTAMP(6)
+      ORDER BY p.created_at DESC, p.idx DESC LIMIT 5
+    `.execute(this.database.db)).rows;
   }
   async adjacent(boardIdx: number, idx: number, direction: 'previous'|'next') {
     const comparison = direction === 'previous' ? sql`p.idx < ${idx}` : sql`p.idx > ${idx}`;
