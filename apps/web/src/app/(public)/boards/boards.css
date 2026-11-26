@@ -114,8 +114,9 @@
   height: 100%;
   object-fit: cover;
 }
-.board-gallery-story .board-thumb { overflow: hidden; }
+.board-gallery-story .board-thumb { position: relative; overflow: hidden; }
 .board-gallery-story .board-thumb img { transition: transform 300ms ease; }
+.board-gallery-story .board-thumb img[alt=""] { position:absolute; inset:0; scale:1.28; }
 @media (hover:hover) {
   .board-gallery-story .board-card:hover .board-thumb img { transform: scale(1.05); }
 }
