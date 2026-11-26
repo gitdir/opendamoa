@@ -113,16 +113,16 @@ test('가입은 확인 비밀번호와 이메일 증명을 요구하고 사업�
   try {
     for (const k of keys) process.env[k] = 'true';
     const email = { requireToken: token => { if (!token) { const err = new Error('proof'); err.status = 400; throw err; } return 'proof-hash'; } };
-    const account = new AccountService({ createUser: async () => assert.fail('no unverified user') }, email);
+    const account = new AccountService({ hasPublishedRequiredDocuments: async () => true, createUser: async () => assert.fail('no unverified user') }, email);
     const body = { loginId:'member123', password:'abcdefgh', confirmPassword:'abcdefgh', displayName:'회원', email:'member@example.test', termsAccepted:true, privacyAccepted:true };
     await assert.rejects(account.register(body), { status:400 });
     await assert.rejects(account.register({ ...body, confirmPassword:'different' }, 'token'), { status:400 });
     let created;
-    const validAccount = new AccountService({ createUser: async (...args) => { created = args; return 'AbC123Def456'; } }, email);
+    const validAccount = new AccountService({ hasPublishedRequiredDocuments: async () => true, createUser: async (...args) => { created = args; return 'AbC123Def456'; } }, email);
     assert.deepEqual(await validAccount.register(body, 'token'), { userCode:'AbC123Def456' });
     assert.equal(created[1], 'member@example.test');
     assert.equal(created[5], 'proof-hash');
-    const business = new BusinessMembershipService({ register:async () => assert.fail('certificate required') }, email);
+    const business = new BusinessMembershipService({ hasPublishedRequiredDocuments: async () => true, register:async () => assert.fail('certificate required') }, email);
     await assert.rejects(business.register({ ...body, businessName:'업체', registrationNumber:'1234567890', contactName:'담당자', contactPhone:'01012345678', termsAccepted:'true', privacyAccepted:'true', businessPrivacyAccepted:'true' }, undefined, 'token'), { status:400 });
     await assert.rejects(business.register({ ...body, businessName:'업체', registrationNumber:'1234567890', contactName:'담당자', contactPhone:'', termsAccepted:'true', privacyAccepted:'true', businessPrivacyAccepted:'true' }, undefined, 'token'), { status:400 });
   } finally { for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } }
@@ -135,11 +135,11 @@ test('두 가입 유형은 중복 계정을 거절하고 사업자 가입 실패
     for (const key of keys) process.env[key] = 'true';
     const duplicate = { code:'ER_DUP_ENTRY' };
     const proof = { requireToken: () => 'proof-hash' };
-    const account = new AccountService({ createUser: async () => { throw duplicate; } }, proof);
+    const account = new AccountService({ hasPublishedRequiredDocuments: async () => true, createUser: async () => { throw duplicate; } }, proof);
     const body = { loginId:'member123', password:'abcdefgh', confirmPassword:'abcdefgh', displayName:'회원', email:'member@example.test', termsAccepted:true, privacyAccepted:true };
     await assert.rejects(account.register(body, 'token'), { status:409 });
     let certificateKey;
-    const business = new BusinessMembershipService({ register: async input => { certificateKey = input.certificateKey; throw duplicate; } }, proof);
+    const business = new BusinessMembershipService({ hasPublishedRequiredDocuments: async () => true, register: async input => { certificateKey = input.certificateKey; throw duplicate; } }, proof);
     const businessBody = { ...body, businessName:'업체', registrationNumber:'1234567890', contactName:'담당자', contactPhone:'01012345678', termsAccepted:'true', privacyAccepted:'true', businessPrivacyAccepted:'true' };
     await assert.rejects(business.register(businessBody, { buffer:Buffer.from('%PDF-1.4\n%%EOF'), mimetype:'application/pdf', size:14, originalname:'certificate.pdf' }, 'token'), { status:409 });
     assert.match(certificateKey, /^[a-f0-9]{48}\.pdf$/);

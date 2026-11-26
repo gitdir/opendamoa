@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import 'suneditor/css/contents';
 
 type AgreementKey = 'terms' | 'privacy' | 'marketing';
-export type SignupConsentVersions = Record<AgreementKey, string | null>;
-type Document = { content: string | null; format: 'text' | 'html'; published: boolean; version: string | null };
+export type SignupConsentVersions = Record<AgreementKey, string | null> & { termsRevision?: string; privacyRevision?: string };
+type Document = { content: string | null; format: 'text' | 'html'; published: boolean; version: string | null; revision?: string };
 type Props = {
   terms: boolean; privacy: boolean; marketing: boolean; draftMode?: boolean; error?: string;
   onChange: (key: AgreementKey, checked: boolean) => void;
@@ -26,8 +26,9 @@ async function readDocument(kind: AgreementKey, signal?: AbortSignal): Promise<D
     const response = await fetch(`${api}/legal-documents/${kind}`, { cache: 'no-store', signal });
     if (!response.ok) return emptyDocument;
     const value = await response.json() as Partial<Document>;
-    const published = value.published === true && typeof value.content === 'string' && /^[0-9a-f]{64}$/.test(value.version ?? '');
-    return published ? { content: value.content!, format: value.format === 'html' ? 'html' : 'text', published: true, version: value.version! } : emptyDocument;
+    const published = value.published === true && typeof value.content === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value.version ?? '');
+    return published ? { content: value.content!, format: value.format === 'html' ? 'html' : 'text', published: true,
+      version: value.version!, revision: typeof value.revision === 'string' ? value.revision : undefined } : emptyDocument;
   } catch { return emptyDocument; }
 }
 
@@ -46,7 +47,8 @@ export function SignupAgreements({ terms, privacy, marketing, draftMode = false,
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    callback.current?.({ terms: documents.terms.version, privacy: documents.privacy.version, marketing: documents.marketing.version });
+    callback.current?.({ terms: documents.terms.version, privacy: documents.privacy.version, marketing: documents.marketing.version,
+      termsRevision: documents.terms.revision, privacyRevision: documents.privacy.revision });
   }, [documents]);
 
   const checked = { terms, privacy, marketing };

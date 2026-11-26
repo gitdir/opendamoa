@@ -1,8 +1,10 @@
+import { configuredLegalVersion } from './legal-consent';
+
 export type SignupKind = 'general' | 'business' | 'social';
 
 export function signupPolicyStatus(kind: SignupKind) {
   const commonPublished = process.env.LEGAL_DOCUMENTS_PUBLISHED === 'true'
-    && !!process.env.TERMS_POLICY_VERSION && !!process.env.PRIVACY_POLICY_VERSION;
+    && !!configuredLegalVersion('terms') && !!configuredLegalVersion('privacy');
   const businessPublished = commonPublished && process.env.BUSINESS_PRIVACY_DOCUMENT_PUBLISHED === 'true'
     && !!process.env.BUSINESS_PRIVACY_POLICY_VERSION;
   const enabled = process.env[`${kind.toUpperCase()}_SIGNUP_ENABLED`] === 'true';

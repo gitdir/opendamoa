@@ -40,7 +40,7 @@ test('가입은 필수 문서 설정과 필수 동의가 있어야 하고 마케
   const previous = { enabled: process.env.SOCIAL_SIGNUP_ENABLED, terms: process.env.TERMS_POLICY_VERSION, privacy: process.env.PRIVACY_POLICY_VERSION, published: process.env.LEGAL_DOCUMENTS_PUBLISHED };
   const token = 'a'.repeat(43);
   let created;
-  const repository = { findPending: async () => ({ provider: 'kakao' }), register: async (_hash, input, _session, _expires, proofHash) => { created = { ...input, proofHash }; return { userCode: 'AbC123Def456', loginId: null, displayName: input.displayName }; } };
+  const repository = { hasPublishedRequiredDocuments: async () => true, findPending: async () => ({ provider: 'kakao' }), register: async (_hash, input, _session, _expires, proofHash) => { created = { ...input, proofHash }; return { userCode: 'AbC123Def456', loginId: null, displayName: input.displayName }; } };
   const service = new SocialService(repository, {}, { requireToken: token => token ? 'proof-hash' : (() => { throw new Error('missing proof'); })() });
   try {
     delete process.env.SOCIAL_SIGNUP_ENABLED;
@@ -71,7 +71,7 @@ test('같은 대기 인증으로 중복 가입을 요청해도 두 번째 요청
   process.env.SOCIAL_SIGNUP_ENABLED = 'true'; process.env.TERMS_POLICY_VERSION = 'approved-test'; process.env.PRIVACY_POLICY_VERSION = 'approved-test'; process.env.LEGAL_DOCUMENTS_PUBLISHED = 'true';
   let pending = true;
   let created = 0;
-  const repository = { findPending: async () => pending ? { provider: 'kakao' } : null, register: async () => { created++; pending = false; return { userCode: 'AbC123Def456', loginId: null, displayName: '회원' }; } };
+  const repository = { hasPublishedRequiredDocuments: async () => true, findPending: async () => pending ? { provider: 'kakao' } : null, register: async () => { created++; pending = false; return { userCode: 'AbC123Def456', loginId: null, displayName: '회원' }; } };
   const service = new SocialService(repository, {}, { requireToken: token => token ? 'proof-hash' : (() => { throw new Error('missing proof'); })() });
   const body = { loginId: 'member123', displayName: '회원', email: 'member@example.test', termsAccepted: true, privacyAccepted: true };
   try {

@@ -3,7 +3,7 @@ import { SiteSettingsRepository, type SiteSettingsInput, type SiteSettingsRow } 
 import { parseExtraMeta, parseSnippets } from './site-settings-validation';
 import { discardSiteAsset, saveSiteAsset, type SiteAssetFile } from './site-asset-storage';
 import { sanitizeLegalHtml } from './legal-html';
-import { legalDocumentVersion } from '../../account/legal-consent';
+import { configuredLegalVersion, legalDocumentVersion } from '../../account/legal-consent';
 
 export const defaultSiteSettings: SiteSettingsRow = {
   siteName: '오픈다모아', defaultTitle: '오픈다모아', titleSuffix: ' | 오픈다모아',
@@ -63,7 +63,10 @@ export class SiteSettingsService {
   async publicLegalDocument(kind: 'privacy' | 'terms' | 'marketing') {
     const document = await this.repository.legalDocument(kind);
     if (kind === 'marketing' && !document.published) return { content: null, format: 'html' as const, published: false, version: null };
-    return { ...document, content: document.format === 'html' && document.content ? sanitizeLegalHtml(document.content) : document.content, version: document.published && document.content ? legalDocumentVersion(document.content) : null };
+    const revision = document.published && document.content ? legalDocumentVersion(document.content) : null;
+    const version = revision && kind !== 'marketing' ? configuredLegalVersion(kind) ?? revision : revision;
+    return { ...document, content: document.format === 'html' && document.content ? sanitizeLegalHtml(document.content) : document.content,
+      version, ...(kind !== 'marketing' && { revision }) };
   }
 
   async saveLegalDocument(kind: 'privacy' | 'terms' | 'marketing', content: unknown, actorCode: string, published?: unknown) {
