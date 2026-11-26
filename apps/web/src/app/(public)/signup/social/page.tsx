@@ -90,18 +90,17 @@ export default function SocialSignupPage() {
   async function register(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (working || !pending) return;
-    setMessage('');
-    if (!displayName.trim() || displayName.trim().length > 100) { setMessage('닉네임을 100자 이내로 입력해 주세요.'); return; }
-    if (email.trim() && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255)) { setMessage('올바른 이메일 주소를 입력해 주세요.'); return; }
-    if (email.trim() && !emailVerified) { setMessage('이메일 인증을 완료해 주세요.'); return; }
-    if (!terms || !privacy) { setMessage('필수 약관에 동의해 주세요.'); return; }
-    if (!documentVersions.terms || !documentVersions.privacy) { setMessage('게시된 필수 약관을 확인해 주세요.'); return; }
-    if (!signupAvailable) { setMessage('필수 약관 문서가 준비되지 않아 회원가입할 수 없습니다.'); return; }
+    if (!displayName.trim() || displayName.trim().length > 100) { window.alert('닉네임을 100자 이내로 입력해 주세요.'); return; }
+    if (email.trim() && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255)) { window.alert('올바른 이메일 주소를 입력해 주세요.'); return; }
+    if (email.trim() && !emailVerified) { window.alert('이메일 인증을 완료해 주세요.'); return; }
+    if (!terms || !privacy) { window.alert('필수 약관에 동의해 주세요.'); return; }
+    if (!documentVersions.terms || !documentVersions.privacy) { window.alert('게시된 필수 약관을 확인해 주세요.'); return; }
+    if (!signupAvailable) { window.alert('필수 약관 문서가 준비되지 않아 회원가입할 수 없습니다.'); return; }
     setWorking(true);
     try {
       await post('/account/social/register', { displayName: displayName.trim(), email: email.trim(), termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing, consentVersions: documentVersions });
       router.replace('/partner');
-    } catch (error) { setMessage(error instanceof Error ? error.message : '회원가입에 실패했습니다.'); }
+    } catch (error) { window.alert(error instanceof Error ? error.message : '회원가입에 실패했습니다.'); }
     finally { setWorking(false); }
   }
 
