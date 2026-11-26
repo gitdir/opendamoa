@@ -114,10 +114,9 @@
   height: 100%;
   object-fit: cover;
 }
-.board-gallery-story .board-thumb { position: relative; overflow: hidden; }
+.board-gallery-story .board-thumb { position: relative; aspect-ratio:3/2; overflow:hidden; }
 .board-gallery-story .board-thumb img { transition: transform 300ms ease; }
-.board-gallery-story .board-thumb:has(img[alt=""]) { display:block; aspect-ratio:auto; }
-.board-gallery-story .board-thumb img[alt=""] { display:block; height:auto; }
+.board-gallery-story .board-thumb img[alt=""] { position:absolute; inset:0; object-fit:cover; object-position:center; }
 @media (hover:hover) {
   .board-gallery-story .board-card:hover .board-thumb img:not([alt=""]) { transform: scale(1.05); }
 }
