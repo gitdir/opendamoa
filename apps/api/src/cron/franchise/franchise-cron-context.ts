@@ -35,5 +35,5 @@ export function createFranchiseCronContext() {
   })
   class FranchiseCronCommandModule {}
 
-  return NestFactory.createApplicationContext(FranchiseCronCommandModule, { abortOnError: false });
+  return NestFactory.createApplicationContext(FranchiseCronCommandModule, { abortOnError: false, logger: false });
 }

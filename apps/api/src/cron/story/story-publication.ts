@@ -27,27 +27,46 @@ export function isStoryIntervalElapsed(date: string, lastPublishedDate: string |
 const archiveQuery = (board: number) => sql<ArchiveStory>`SELECT idx,title,body FROM board_posts WHERE board_idx=${board} ORDER BY idx`;
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export async function publishDailyStory(db: Db, client = new StoryGemini(), now = () => new Date()) {
+export async function publishDailyStory(db: Db, client = new StoryGemini(), now = () => new Date(), report?: (message: string) => void) {
   return db.connection().execute(async connection => {
     const lock = sql`CONCAT('od-story-ai:', LEFT(SHA2(DATABASE(), 256),32))`;
     const acquired = (await sql<{ acquired: number | null }>`SELECT GET_LOCK(${lock},0) AS acquired`.execute(connection)).rows[0]?.acquired;
     if (acquired === 0) {
-      console.log(JSON.stringify({ date: seoulDate(now()), status: 'busy' }));
+      report?.('다른 스토리 발행 작업이 실행 중이어서 건너뜁니다.');
+      if (!report) console.log(JSON.stringify({ date: seoulDate(now()), status: 'busy' }));
       return 'busy';
     }
     if (acquired !== 1) throw new StoryError('story_lock_unavailable');
-    try { return await runLocked(connection, client, now); }
+    try { return await runLocked(connection, client, now, report); }
     finally { await sql`SELECT RELEASE_LOCK(${lock})`.execute(connection); }
   });
 }
 
-async function runLocked(db: Db, client: StoryGemini, now: () => Date) {
+async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: (message: string) => void) {
   const started = now();
   const date = seoulDate(started);
-  const log = (status: string, details: object = {}) => console.log(JSON.stringify({
-    date, status, startedAt: started.toISOString(), time: now().toISOString(),
-    elapsedMs: now().getTime() - started.getTime(), ...details,
-  }));
+  const log = (status: string, details: Record<string, unknown> = {}) => {
+    if (!report) {
+      console.log(JSON.stringify({ date, status, ...details }));
+      return;
+    }
+    const messages: Record<string, string> = {
+      already_published: '오늘 이미 발행되어 건너뜁니다.',
+      attempt_limit: '오늘 실행 시도 한도에 도달해 건너뜁니다.',
+      interval_not_elapsed: `발행 간격 미도래 · 마지막 발행일 ${details.lastPublishedDate} · 설정 ${details.intervalDays}일`,
+      interval_elapsed: `발행 간격 충족 · 마지막 발행일 ${details.lastPublishedDate ?? '없음'} · 설정 ${details.intervalDays}일`,
+      started: `오늘의 ${details.attempt}번째 생성 시도를 시작합니다.`,
+      research_succeeded: `Gemini 자료 조사 완료 · 출처 ${details.sourceCount}개, 검색 질의 ${details.searchQueryCount ?? '집계 없음'}`,
+      no_distinct_topic: '기존 글과 충분히 다른 주제가 없어 발행을 건너뜁니다.',
+      topic_selected: `선정 주제 · ${details.topic}`,
+      writing_succeeded: 'Gemini 본문 생성과 검증 완료',
+      illustration_succeeded: 'Gemini 삽화 생성과 검증 완료',
+      duplicate_check_passed: '발행 직전 중복 검사 통과',
+      published: `게시글 ${details.idx}번 발행 완료 · ${details.title}`,
+      failed: `단계 실패 · ${details.stage} · 오류 코드 ${details.reason}`,
+    };
+    report(messages[status]);
+  };
   const state = (await sql<{ status: string; attempts: number }>`SELECT status_code AS status, attempts FROM story_ai_publications WHERE seoul_date=${date}`.execute(db)).rows[0];
   if (state?.status === 'published' || (state?.attempts ?? 0) >= maxAttempts) {
     const status = state?.status === 'published' ? 'already_published' : 'attempt_limit';
@@ -65,6 +84,7 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date) {
       log('interval_not_elapsed', { lastPublishedDate, intervalDays });
       return 'interval_not_elapsed';
     }
+    log('interval_elapsed', { lastPublishedDate, intervalDays });
     const configuredLoginId = process.env.STORY_AI_AUTHOR_LOGIN_ID;
     if (!configuredLoginId?.trim()) throw new StoryError('STORY_AI_AUTHOR_LOGIN_ID_missing');
     const loginId = normalizeLoginId(configuredLoginId);

@@ -19,7 +19,7 @@ export class StoryGemini {
   private readonly imageModel = process.env.STORY_GEMINI_IMAGE_MODEL?.trim() || 'gemini-3.1-flash-lite-image';
   private requestCount = 0;
 
-  constructor(private models?: GeminiModels) {}
+  constructor(private models?: GeminiModels, private readonly report?: (message: string) => void) {}
 
   validate() {
     if (!this.key) throw new StoryError('missing_gemini_api_key');
@@ -41,8 +41,7 @@ export class StoryGemini {
       try {
         const result = await models.generateContent({ ...params, config });
         const usage = result.usageMetadata;
-        console.log(JSON.stringify({ provider: 'gemini', stage, model: params.model, count, attempt, status: 'ok',
-          inputTokens: usage?.promptTokenCount, outputTokens: usage?.candidatesTokenCount, totalTokens: usage?.totalTokenCount }));
+        this.report?.(`Gemini ${image ? '삽화' : stage === 'research' ? '조사' : '텍스트'} 요청 성공 · 모델 ${params.model} · 누적 ${count}회 · 토큰 ${usage?.totalTokenCount ?? '집계 없음'}`);
         return result;
       } catch (error) {
         const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 0;
@@ -51,9 +50,13 @@ export class StoryGemini {
           : status === 401 || status === 403 ? 'gemini_access_or_billing_denied'
           : status === 408 || status === 504 || (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name))
             ? 'gemini_timeout' : status ? `gemini_http_${status}` : 'gemini_network_error';
-        console.log(JSON.stringify({ provider: 'gemini', stage, model: params.model, count, attempt, status: 'failed', reason }));
+        this.report?.(`Gemini ${image ? '삽화' : stage === 'research' ? '조사' : '텍스트'} 요청 실패 · 모델 ${params.model} · 누적 ${count}회 · 오류 코드 ${reason}`);
         // 할당량 오류와 이미지 요청은 자동 반복하지 않는다.
-        if (!image && retry && attempt === 1 && status === 503) { await delay(1500); continue; }
+        if (!image && retry && attempt === 1 && status === 503) {
+          this.report?.('Gemini 일시 장애(503)로 1.5초 뒤 한 번 재시도합니다.');
+          await delay(1500);
+          continue;
+        }
         throw new StoryError(reason);
       }
     }

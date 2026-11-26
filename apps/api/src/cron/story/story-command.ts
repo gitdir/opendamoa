@@ -6,15 +6,20 @@ import { validateEnvironment } from '../../config/database-env';
 import { DatabaseModule } from '../../database/database.module';
 import { DatabaseService } from '../../database/database.service';
 import { publishDailyStory, seoulDate } from './story-publication';
+import { StoryGemini } from './story-gemini';
+import { cronErrorReason, openCronLog } from '../cron-file-logger';
+
+const log = openCronLog('story-ai');
+let summary = '완료';
 
 async function main() {
   const args = process.argv.slice(2).join(' ');
   if (args === '--dry-run') {
-    console.log(JSON.stringify({ status: 'dry-run', date: seoulDate() }));
+    summary = `모의 실행 · ${seoulDate()} · DB와 외부 API 미호출`;
     return;
   }
   if (args !== '--run') {
-    console.error('사용법: node story-command.js --run 또는 --dry-run');
+    summary = '인자 오류. 사용법은 node story-command.js --run 또는 --dry-run';
     process.exitCode = 2;
     return;
   }
@@ -28,13 +33,14 @@ async function main() {
 
   const app = await NestFactory.createApplicationContext(StoryCronModule, { abortOnError: false, logger: false });
   try {
-    await publishDailyStory(app.get(DatabaseService).db);
+    const status = await publishDailyStory(app.get(DatabaseService).db, new StoryGemini(undefined, log.write), undefined, log.write);
+    summary = status === 'published' ? '성공 · 발행 1건' : '건너뜀 · 발행 0건';
   } finally {
     await app.close();
   }
 }
 
-void main().catch(() => {
-  console.error('스토리 생성 작업이 실패했습니다. 단계별 로그와 환경 설정을 확인하세요.');
+void main().catch(error => {
+  summary = `실패 · ${cronErrorReason(error)}`;
   process.exitCode = 1;
-});
+}).finally(() => log.finish(summary));

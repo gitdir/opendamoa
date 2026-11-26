@@ -153,7 +153,9 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
     async illustration() { imageCalls++; return { buffer:image, mimeType:'image/webp' }; } };
   delete process.env.STORY_AI_INTERVAL_DAYS;
   assert.equal(storyIntervalDays(),2);
-  assert.equal(await publishDailyStory(db,client,time),'interval_not_elapsed');
+  const skipMessages = [];
+  assert.equal(await publishDailyStory(db,client,time,message => skipMessages.push(message)),'interval_not_elapsed');
+  assert.deepEqual(skipMessages, ['발행 간격 미도래 · 마지막 발행일 2026-11-26 · 설정 2일']);
   process.env.STORY_AI_INTERVAL_DAYS='3';
   assert.equal(await publishDailyStory(db,client,time),'interval_not_elapsed');
   process.env.STORY_AI_INTERVAL_DAYS='0';

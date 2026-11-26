@@ -2,6 +2,8 @@
 
 공개 목록과 상세 API는 저장된 DB 자료만 조회한다. 외부 수집은 API 프로세스와 분리된 Cron에서 실행한다. 이전 배포와 교대하는 동안 `FRANCHISE_DAILY_SYNC_ENABLED`와 `FRANCHISE_REFRESH_WORKER_ENABLED`는 모두 `false`로 유지한다.
 
+공통·상세 수집 실행 결과는 [Cron 텍스트 로그](cron-logs.md)의 `franchise-daily`, `franchise-detail` 폴더에 저장한다.
+
 | 주기 | 빌드된 API 디렉터리 기준 실행 | hPanel UTC 일정 예시 |
 | --- | --- | --- |
 | 월 1회 공통 데이터 | `node dist/cron/franchise/daily-command.js --run` | `30 20 1 * *` (매월 한국시간 2일 05:30) |
