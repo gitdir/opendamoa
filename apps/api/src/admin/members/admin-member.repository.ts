@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { DatabaseService } from '../../database/database.service';
 
 export type MemberRow = { idx: number; userCode: string; loginId: string | null; displayName: string; roleCode: string; memberType: 'general' | 'business' | null; email: string | null; statusCode: string; createdAt: Date; lastLoginAt: Date | null };
+type MemberListRow = MemberRow & { hasNaver: number; hasKakao: number };
 
 @Injectable()
 export class AdminMemberRepository {
@@ -15,7 +16,12 @@ export class AdminMemberRepository {
     const status = statusCode ? sql`AND status_code = ${statusCode}` : sql``;
     const where = sql`role_code IN ('admin','user','partner') ${search} ${type} ${status}`;
     const count = await sql<{ total: number }>`SELECT COUNT(*) AS total FROM users WHERE ${where}`.execute(this.database.db);
-    const items = await sql<MemberRow>`SELECT idx, user_code AS userCode, login_id AS loginId, display_name AS displayName, role_code AS roleCode, member_type AS memberType, email, status_code AS statusCode, created_at AS createdAt, last_login_at AS lastLoginAt FROM users WHERE ${where} ORDER BY created_at DESC, idx DESC LIMIT ${20} OFFSET ${(page - 1) * 20}`.execute(this.database.db);
+    // 이메일 도메인과 무관하게 실제 연결 여부만 관리자 목록에 제공한다.
+    const items = await sql<MemberListRow>`SELECT idx, user_code AS userCode, login_id AS loginId, display_name AS displayName,
+      role_code AS roleCode, member_type AS memberType, email, status_code AS statusCode, created_at AS createdAt, last_login_at AS lastLoginAt,
+      EXISTS (SELECT 1 FROM user_social_accounts s WHERE s.user_idx=u.idx AND s.provider='naver') AS hasNaver,
+      EXISTS (SELECT 1 FROM user_social_accounts s WHERE s.user_idx=u.idx AND s.provider='kakao') AS hasKakao
+      FROM users u WHERE ${where} ORDER BY created_at DESC, idx DESC LIMIT ${20} OFFSET ${(page - 1) * 20}`.execute(this.database.db);
     return { items: items.rows, total: Number(count.rows[0]?.total ?? 0), page, pageSize: 20 };
   }
 

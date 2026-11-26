@@ -310,6 +310,8 @@
 .admin-application-link { padding:0; border:0; background:none; color:#2563eb; text-decoration:underline; text-underline-offset:2px; }
 .admin-application-empty { text-align:center; color:#64748b; }
 .admin-member-table { min-width:760px; }
+.admin-member-name { display:flex; align-items:center; gap:6px; }
+.admin-member-name img { width:16px; height:16px; flex:none; object-fit:contain; }
 .admin-member-filters { grid-template-columns:minmax(220px,1fr) 150px 150px 80px 80px; }
 .admin-member-password { margin-top:20px; padding-top:16px; border-top:1px solid #e5eaf1; }
 .admin-member-password h3 { margin:0; color:#172849; font-size:16px; }
