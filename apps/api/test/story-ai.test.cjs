@@ -41,12 +41,14 @@ test('서울 날짜 경계와 한글 본문 길이 및 마크업 검증', () => 
   assert.throws(() => validateDraft({ ...draft, alt:'<img>' }), /invalid_story_draft/);
 });
 
-test('도입과 4~6개 섹션의 문단에만 1,800~2,200자 범위를 적용한다', () => {
+test('도입과 4~6개 섹션의 문단에 최소 1,500자 기준을 적용한다', () => {
   const sized = length => ({ ...draft, introduction: '가'.repeat(length % 12 + 12),
     sections: draft.sections.map(section => ({ ...section, paragraphs: Array(3).fill('나'.repeat(Math.floor(length / 12) - 1)) })),
   });
-  for (const length of [1800, 2000, 2200]) assert.doesNotThrow(() => validateDraft(sized(length)));
-  for (const length of [1799, 2201]) assert.throws(() => validateDraft(sized(length)), /invalid_story_length/);
+  for (const length of [1500, 2201, 3500]) {
+    validateDraft(sized(length), (actual, valid) => assert.deepEqual([actual, valid], [length, true]));
+  }
+  assert.throws(() => validateDraft(sized(1499), (actual, valid) => assert.deepEqual([actual, valid], [1499, false])), /invalid_story_length/);
   assert.throws(() => validateDraft({ ...draft, sections: draft.sections.slice(1) }), /invalid_story_sections/);
   assert.throws(() => validateDraft({ ...draft, sections: [...draft.sections, ...draft.sections] }), /invalid_story_sections/);
   for (const heading of ['결론', '1. 서론', '<script>', draft.sections[1].heading]) {
@@ -125,6 +127,7 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   });
   let locked=false, attempts=0, status, pending, failure=true, researchCalls=0, imageCalls=0, commits=0;
   let eligibleAuthor=true;
+  let shortDraft=false;
   let lastPublishedDate='2026-11-26';
   let reachedResearch, releaseResearch;
   const entered = new Promise(resolve => { reachedResearch=resolve; });
@@ -182,6 +185,7 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   image.write('RIFF'); image.writeUInt32LE(10,4); image.write('WEBP',8);
   const client = { validate(){}, async research() { researchCalls++; reachedResearch(); await proceed; return {notes:'조사',sources:['https://example.test'],retrievedAt:time().toISOString()}; },
     async structured(_instructions,input) {
+      if (input.topic && shortDraft) return { ...draft, sections: draft.sections.map(section => ({ ...section, paragraphs: ['짧은 문단', '다음 문단'] })) };
       return input.topic ? { ...draft, title: commits ? '혼잡 시간 인력 배치' : draft.title } : { candidates };
     },
     async illustration() { imageCalls++; return { buffer:image, mimeType:'image/webp' }; } };
@@ -247,9 +251,16 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   assert.equal(commits,2);
   assert.equal((await readdir(root)).length,4);
   assert.equal(await publishDailyStory(db,client,time),'attempt_limit');
+  process.env.STORY_AI_MAX_DAILY_ATTEMPTS='4';
+  shortDraft=true;
+  const lengthMessages = [];
+  await assert.rejects(publishDailyStory(db,client,time,message => lengthMessages.push(message)), /invalid_story_length/);
+  assert.ok(lengthMessages.some(message => /검증 실패 · 실제 \d+자, 최소 1,500자/.test(message)));
+  assert.equal(commits,2);
+  assert.equal(imageCalls,3);
   attempts=0;
   const tomorrow = () => new Date(time().getTime()+86_400_000);
   assert.equal(await publishDailyStory(db,client,tomorrow),'interval_not_elapsed');
-  assert.equal(researchCalls,3);
+  assert.equal(researchCalls,4);
   assert.equal(imageCalls,3);
 });

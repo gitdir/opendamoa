@@ -57,7 +57,7 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: 
       research_succeeded: `Gemini 자료 조사 완료 · 출처 ${details.sourceCount}개, 검색 질의 ${details.searchQueryCount ?? '집계 없음'}`,
       no_distinct_topic: '기존 글과 충분히 다른 주제가 없어 발행을 건너뜁니다.',
       topic_selected: `선정 주제 · ${details.topic}`,
-      writing_succeeded: 'Gemini 본문 생성과 검증 완료',
+      writing_length_checked: `Gemini 본문 길이 검증 ${details.valid ? '통과' : '실패'} · 실제 ${details.length}자, 최소 1,500자`,
       illustration_succeeded: 'Gemini 삽화 생성과 검증 완료',
       duplicate_check_passed: '발행 직전 중복 검사 통과',
       published: `게시글 ${details.idx}번 발행 완료 · ${details.title}`,
@@ -134,8 +134,9 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: 
     })} WHERE seoul_date=${date} AND attempt_no=${nextAttempt}`.execute(db);
     log('topic_selected', { topic: topic.question });
     await progress('writing');
-    const draft = await writeDraft(client, topic, research.notes);
-    log('writing_succeeded');
+    const draft = await writeDraft(client, topic, research.notes, (length, valid) => {
+      log('writing_length_checked', { length, valid });
+    });
     await progress('illustration');
     const image = await client.illustration(draft.imagePrompt);
     verifiedUpload({ buffer: image.buffer, size: image.buffer.length, mimetype: image.mimeType, originalname: `story.${storyImageExtensions[image.mimeType]}` });
