@@ -94,12 +94,14 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   const oldRoot = process.env.BOARD_UPLOAD_DIR;
   const oldAuthor = process.env.STORY_AI_AUTHOR_LOGIN_ID;
   const oldInterval = process.env.STORY_AI_INTERVAL_DAYS;
+  const oldMaxAttempts = process.env.STORY_AI_MAX_DAILY_ATTEMPTS;
   process.env.BOARD_UPLOAD_DIR = root;
   process.env.STORY_AI_AUTHOR_LOGIN_ID = ' Story_Admin ';
   t.after(async () => {
     if (oldRoot === undefined) delete process.env.BOARD_UPLOAD_DIR; else process.env.BOARD_UPLOAD_DIR = oldRoot;
     if (oldAuthor === undefined) delete process.env.STORY_AI_AUTHOR_LOGIN_ID; else process.env.STORY_AI_AUTHOR_LOGIN_ID = oldAuthor;
     if (oldInterval === undefined) delete process.env.STORY_AI_INTERVAL_DAYS; else process.env.STORY_AI_INTERVAL_DAYS = oldInterval;
+    if (oldMaxAttempts === undefined) delete process.env.STORY_AI_MAX_DAILY_ATTEMPTS; else process.env.STORY_AI_MAX_DAILY_ATTEMPTS = oldMaxAttempts;
     await rm(root,{recursive:true,force:true});
   });
   let locked=false, attempts=0, status, pending, failure=true, researchCalls=0, imageCalls=0, commits=0;
@@ -152,6 +154,27 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
     async structured(_instructions,input) { return input.topic ? draft : { candidates }; },
     async illustration() { imageCalls++; return { buffer:image, mimeType:'image/webp' }; } };
   delete process.env.STORY_AI_INTERVAL_DAYS;
+  delete process.env.STORY_AI_MAX_DAILY_ATTEMPTS;
+  status='failed';
+  attempts=2;
+  assert.equal(await publishDailyStory(db,client,time),'attempt_limit');
+  process.env.STORY_AI_MAX_DAILY_ATTEMPTS='10';
+  assert.equal(await publishDailyStory(db,client,time),'interval_not_elapsed');
+  assert.equal(attempts,2);
+  attempts=10;
+  assert.equal(await publishDailyStory(db,client,time),'attempt_limit');
+  status='published';
+  assert.equal(await publishDailyStory(db,client,time),'already_published');
+  for (const value of ['', '0', '-1', '1.5', 'abc', '256']) {
+    process.env.STORY_AI_MAX_DAILY_ATTEMPTS=value;
+    await assert.rejects(publishDailyStory(db,client,time), /STORY_AI_MAX_DAILY_ATTEMPTS_must_be_an_integer_from_1_to_255/);
+  }
+  assert.equal(researchCalls,0);
+  assert.equal(imageCalls,0);
+  assert.equal(attempts,10);
+  delete process.env.STORY_AI_MAX_DAILY_ATTEMPTS;
+  status=undefined;
+  attempts=0;
   assert.equal(storyIntervalDays(),2);
   const skipMessages = [];
   assert.equal(await publishDailyStory(db,client,time,message => skipMessages.push(message)),'interval_not_elapsed');

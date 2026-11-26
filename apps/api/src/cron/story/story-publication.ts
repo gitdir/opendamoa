@@ -8,7 +8,6 @@ import { archiveVersion, chooseTopic, duplicatesDraft, writeDraft, type ArchiveS
 import { StoryError, StoryGemini, storyImageExtensions, type StoryImage } from './story-gemini';
 
 type Db = Kysely<Record<string, never>>;
-const maxAttempts = 2;
 const seoul = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const seoulDate = (now = new Date()) => seoul.format(now);
 export function storyIntervalDays(value = process.env.STORY_AI_INTERVAL_DAYS) {
@@ -67,16 +66,21 @@ async function runLocked(db: Db, client: StoryGemini, now: () => Date, report?: 
     };
     report(messages[status]);
   };
-  const state = (await sql<{ status: string; attempts: number }>`SELECT status_code AS status, attempts FROM story_ai_publications WHERE seoul_date=${date}`.execute(db)).rows[0];
-  if (state?.status === 'published' || (state?.attempts ?? 0) >= maxAttempts) {
-    const status = state?.status === 'published' ? 'already_published' : 'attempt_limit';
-    log(status);
-    return status;
-  }
-
   let stage = 'configuration';
   let attemptStarted = false;
   try {
+    const rawLimit = process.env.STORY_AI_MAX_DAILY_ATTEMPTS?.trim() ?? '2';
+    const maxAttempts = Number(rawLimit);
+    // 기존 시도 횟수 열은 TINYINT UNSIGNED이므로 저장 가능한 범위만 허용한다.
+    if (!/^\d+$/.test(rawLimit) || !Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 255) {
+      throw new StoryError('STORY_AI_MAX_DAILY_ATTEMPTS_must_be_an_integer_from_1_to_255');
+    }
+    const state = (await sql<{ status: string; attempts: number }>`SELECT status_code AS status, attempts FROM story_ai_publications WHERE seoul_date=${date}`.execute(db)).rows[0];
+    if (state?.status === 'published' || (state?.attempts ?? 0) >= maxAttempts) {
+      const status = state?.status === 'published' ? 'already_published' : 'attempt_limit';
+      log(status);
+      return status;
+    }
     const intervalDays = storyIntervalDays();
     const lastPublishedDate = (await sql<{ date: string }>`SELECT DATE_FORMAT(seoul_date,'%Y-%m-%d') AS date
       FROM story_ai_publications WHERE status_code='published' ORDER BY seoul_date DESC LIMIT 1`.execute(db)).rows[0]?.date;
