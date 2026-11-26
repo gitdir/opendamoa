@@ -48,7 +48,8 @@ export default function SocialSignupPage() {
   const [localAccount, setLocalAccount] = useState<LocalAccount | null>(null);
   const [signedInAccount, setSignedInAccount] = useState<LocalAccount | null>(null);
   const [working, setWorking] = useState(false);
-  const [signupAvailable, setSignupAvailable] = useState(false);
+  const [signupStatus, setSignupStatus] = useState<'checking' | 'available' | 'blocked' | 'error'>('checking');
+  const signupAvailable = signupStatus === 'available';
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -67,7 +68,17 @@ export default function SocialSignupPage() {
     return () => controller.abort();
   }, [router]);
 
-  useEffect(() => { void fetch(`${api}/account/social/signup-status`, { cache:'no-store' }).then(response => response.ok ? response.json() : null).then(value => setSignupAvailable(value?.available === true)).catch(() => undefined); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${api}/account/social/signup-status`, { cache:'no-store', signal:controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const value = await response.json();
+        if (!controller.signal.aborted) setSignupStatus(value.available === true ? 'available' : 'blocked');
+      })
+      .catch(() => { if (!controller.signal.aborted) setSignupStatus('error'); });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     void fetch(`${api}/account/auth/me`, { credentials: 'include', cache: 'no-store' })
@@ -125,9 +136,11 @@ export default function SocialSignupPage() {
       <form className="member-login-form signup-form" onSubmit={register} noValidate>
         <label htmlFor="social-signup-name">닉네임 <span className="signup-required">*</span></label>
         <div className="member-login-input"><FieldIcon /><input id="social-signup-name" required maxLength={100} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="표시할 닉네임" /></div>
-        <details className="social-signup-optional-email"><summary>이메일 추가 (선택)</summary><p>이메일을 입력하면 인증 후 연락·복구용으로 저장됩니다. 나중에 마이페이지에서도 추가할 수 있습니다.</p><SignupEmailVerification id="social-signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="social" optional /></details>
+        <details className="social-signup-optional-email" open={pending.provider === 'kakao'}><summary>이메일 추가 (선택)</summary><p>이메일을 입력하면 인증 후 연락·복구용으로 저장됩니다. 나중에 마이페이지에서도 추가할 수 있습니다.</p><SignupEmailVerification id="social-signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="social" optional /></details>
         <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} onDocumentsChange={setDocumentVersions} onAllChange={checked => { setTerms(checked); setPrivacy(checked); setMarketing(checked); }} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); }} />
         {message && <p className="member-login-error" role="alert">{message}</p>}
+        {signupStatus === 'blocked' && <p className="member-login-error" role="status">현재 간편 신규 가입이 비활성화되어 있습니다.</p>}
+        {signupStatus === 'error' && <p className="member-login-error" role="status">가입 가능 여부를 확인하지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
         <button className="member-login-submit" type="submit" disabled={working || !signupAvailable || !terms || !privacy}>{working ? '처리 중…' : '가입 완료'}</button>
       </form>
       <div className="social-signup-link"><p>이미 오픈다모아 계정이 있으신가요?</p><button type="button" onClick={() => { setLinkMode(true); setMessage(''); }}>기존 계정에 연결하기</button></div>
