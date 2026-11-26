@@ -179,7 +179,7 @@ export class BoardService {
   async removePost(code:string, idx:number, request:RequestLike) {
     const {board,actor} = await this.board(code,request), post = await this.repository.post(board.idx,idx);
     if (!post) throw new NotFoundException();
-    if (!actor.admin && actor.userIdx !== post.authorUserIdx) throw new ForbiddenException();
+    if (!actor.admin && (board.code === 'story' || actor.userIdx !== post.authorUserIdx)) throw new ForbiddenException();
     const root = boardUploadRoot(), attachments = await this.repository.attachments(idx);
     const inline=await this.repository.deletePost(idx);
     for (const file of attachments) if (storedFileName.test(file.storedName)) await unlink(join(root,file.storedName)).catch(()=>{});

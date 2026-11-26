@@ -5,7 +5,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { DummyDriver, Kysely, MysqlAdapter, MysqlIntrospector, MysqlQueryCompiler } = require('kysely');
 const { StoryGemini } = require('../dist/cron/story/story-gemini');
-const { chooseTopic, duplicatesDraft, validateDraft } = require('../dist/cron/story/story-content');
+const { chooseTopic, duplicatesDraft, validateDraft, writeDraft } = require('../dist/cron/story/story-content');
 const { publishDailyStory, seoulDate, storyIntervalDays, isStoryIntervalElapsed } = require('../dist/cron/story/story-publication');
 
 const time = () => new Date('2026-11-26T15:00:00.000Z');
@@ -18,6 +18,26 @@ const draft = {
   alt:'주문과 수령 위치가 나뉜 매장 카운터', imagePrompt:'매장 카운터',
 };
 const candidates = ['주문 대기 동선 설계', '간판 야간 밝기 확인', '재고 표시 기준 정하기'].map(question => ({ question, rationale:'실제 매장에서 확인할 항목' }));
+
+test('첫 글도 주제 승인을 거치며 원고의 편집 기준 위반은 거절한다', async () => {
+  const topic = await chooseTopic({ async structured(instructions, input) {
+    assert.match(instructions, /실제 위험과 법적으로 중요한 사실/);
+    if (!input.matches) return { candidates: [{question:'가맹점 폐업과 붕괴 사례', rationale:'폐업 사례 모음'}, ...candidates] };
+    assert.deepEqual(input.matches[0].existing, []);
+    return { index:1 };
+  } }, '조사 자료', []);
+  assert.deepEqual(topic, candidates[0]);
+  await assert.rejects(writeDraft({ async structured(instructions, input) {
+    assert.match(instructions, /성공을 보장하지 않으며/);
+    if (input.topic) {
+      assert.match(instructions, /제목과 소제목에도 같은 관점/);
+      return draft;
+    }
+    assert.deepEqual(input.sections, draft.sections);
+    assert.match(instructions, /마지막 문단/);
+    return { approved:0 };
+  } }, topic, '조사 자료'), /story_editorial_policy_rejected/);
+});
 
 test('발행 간격 1·2·3일은 서울 자정 기준이며 첫 발행은 바로 가능하다', () => {
   const last = '2026-11-26';
@@ -100,6 +120,7 @@ test('조사는 실제 웹 검색 결과와 출처를 요구하며 이미지 요
   await assert.rejects(client.research('2026-11-27'), /research_sources_missing/);
   assert.deepEqual((await client.research('2026-11-27')).sources, ['https://example.test/report']);
   assert.deepEqual(requests[1].config.tools,[{googleSearch:{}}]);
+  assert.match(requests[1].config.systemInstruction,/건설적인 관점/);
   assert.equal(requests[1].config.httpOptions.retryOptions.attempts,1);
   assert.equal((await client.illustration('상점')).mimeType,'image/png');
   assert.equal(requests[2].config.candidateCount,1);
@@ -185,6 +206,8 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
   image.write('RIFF'); image.writeUInt32LE(10,4); image.write('WEBP',8);
   const client = { validate(){}, async research() { researchCalls++; reachedResearch(); await proceed; return {notes:'조사',sources:['https://example.test'],retrievedAt:time().toISOString()}; },
     async structured(_instructions,input) {
+      if (input.matches) return { index:0 };
+      if (input.sections) return { approved:1 };
       if (input.topic && shortDraft) return { ...draft, sections: draft.sections.map(section => ({ ...section, paragraphs: ['짧은 문단', '다음 문단'] })) };
       return input.topic ? { ...draft, title: commits ? '혼잡 시간 인력 배치' : draft.title } : { candidates };
     },
