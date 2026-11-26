@@ -181,7 +181,9 @@ export async function saveStory(db: Db, input: {
       const inline = await sql`INSERT INTO board_inline_images (board_idx,author_user_idx,post_idx,stored_name,original_name,mime_type,file_size)
         VALUES (${board},${author},${idx},${files[1]},${filename},${image.mimeType},${image.buffer.length})`.execute(trx);
       const html = sanitizeStoryHtml(`<figure><img src="/boards/inline/${inline.insertId}" alt="${escape(draft.alt)}" /></figure>`
-        + draft.paragraphs.map(part => `<p>${escape(part)}</p>`).join('')).html;
+        + `<p>${escape(draft.introduction)}</p>`
+        + draft.sections.map(section => `<h2>${escape(section.heading)}</h2>`
+          + section.paragraphs.map(part => `<p>${escape(part)}</p>`).join('')).join('')).html;
       if (!html.includes(`/boards/inline/${inline.insertId}`)) throw new StoryError('story_html_validation_failed');
       await sql`UPDATE board_posts SET body=${html} WHERE idx=${idx}`.execute(trx);
       await sql`INSERT INTO board_attachments (post_idx,stored_name,original_name,mime_type,file_size,is_thumbnail)

@@ -169,6 +169,8 @@
   line-height: 1.8;
 }
 .board-story-body { --story-hero-gap:28px; white-space:normal; font-size:13px; }
+.board-story-body.sun-editor-editable > h2 { margin-block:28px 10px; font-weight:800; line-height:1.4; }
+.board-story-body.sun-editor-editable > p { margin-block:0 14px; line-height:1.8; }
 .board-story-body .se-image-container { max-width:100%; }
 .board-story-body img { max-width:100%; height:auto; object-fit:contain; }
 .board-story-body figure { max-width:100%; }

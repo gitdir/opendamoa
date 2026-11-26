@@ -10,7 +10,13 @@ const { publishDailyStory, seoulDate, storyIntervalDays, isStoryIntervalElapsed 
 
 const time = () => new Date('2026-11-26T15:00:00.000Z');
 const paragraph = '손님이 몰리는 시간을 기록하고 매장 입구에서 주문 대기 줄이 통행을 막는지 살펴보세요. 주문과 상품 수령 위치를 나누고 현장 근무자에게 동선을 확인 받은 뒤 바닥 표시를 조정합니다.';
-const draft = { title:'주문과 수령 동선 나누기', paragraphs:Array(5).fill((paragraph + ' ').repeat(2).trim()), alt:'주문과 수령 위치가 나뉜 매장 카운터', imagePrompt:'매장 카운터' };
+const draft = {
+  title:'주문과 수령 동선 나누기', introduction:paragraph,
+  sections:['출입구 동선 확인', '수령 위치 안내', '혼잡 시간 점검', '통행 공간 확보'].map(heading => ({
+    heading, paragraphs:Array(3).fill((paragraph + ' ').repeat(2).trim()),
+  })),
+  alt:'주문과 수령 위치가 나뉜 매장 카운터', imagePrompt:'매장 카운터',
+};
 const candidates = ['주문 대기 동선 설계', '간판 야간 밝기 확인', '재고 표시 기준 정하기'].map(question => ({ question, rationale:'실제 매장에서 확인할 항목' }));
 
 test('발행 간격 1·2·3일은 서울 자정 기준이며 첫 발행은 바로 가능하다', () => {
@@ -31,9 +37,22 @@ test('서울 날짜 경계와 한글 본문 길이 및 마크업 검증', () => 
   assert.equal(seoulDate(time()), '2026-11-27');
   assert.equal(seoulDate(new Date(time().getTime()-1)), '2026-11-26');
   assert.equal(validateDraft(draft), draft);
-  assert.throws(() => validateDraft({ ...draft, paragraphs:['짧은 본문'] }), /invalid_story_draft/);
+  assert.throws(() => validateDraft({ ...draft, introduction:'  ' }), /invalid_story_draft/);
   assert.throws(() => validateDraft({ ...draft, alt:'<img>' }), /invalid_story_draft/);
-  assert.throws(() => validateDraft({ ...draft, paragraphs:Array(4).fill('짧은 문단') }), /invalid_story_length/);
+});
+
+test('도입과 4~6개 섹션의 문단에만 2,000~3,000자 범위를 적용한다', () => {
+  const sized = length => ({ ...draft, introduction: '가'.repeat(length % 12 + 12),
+    sections: draft.sections.map(section => ({ ...section, paragraphs: Array(3).fill('나'.repeat(Math.floor(length / 12) - 1)) })),
+  });
+  for (const length of [2000, 2500, 3000]) assert.doesNotThrow(() => validateDraft(sized(length)));
+  for (const length of [1999, 3001]) assert.throws(() => validateDraft(sized(length)), /invalid_story_length/);
+  assert.throws(() => validateDraft({ ...draft, sections: draft.sections.slice(1) }), /invalid_story_sections/);
+  assert.throws(() => validateDraft({ ...draft, sections: [...draft.sections, ...draft.sections] }), /invalid_story_sections/);
+  for (const heading of ['결론', '1. 서론', '<script>', draft.sections[1].heading]) {
+    assert.throws(() => validateDraft({ ...draft, sections: [{...draft.sections[0], heading}, ...draft.sections.slice(1)] }), /invalid_story_heading/);
+  }
+  assert.throws(() => validateDraft({ ...draft, sections: [{...draft.sections[0], paragraphs:['문단 하나']}, ...draft.sections.slice(1)] }), /invalid_story_paragraphs/);
 });
 
 test('오래된 수동 글도 의미 비교 후보로 사용하고 모두 겹치면 선택하지 않는다', async () => {
@@ -135,7 +154,11 @@ test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호�
           return {rows:[],insertId:70n};
         }
         if (sql.startsWith('INSERT INTO board_inline_images')) return {rows:[],insertId:39n};
-        if (sql.startsWith('UPDATE board_posts')) assert.match(parameters[0], /\/boards\/inline\/39/);
+        if (sql.startsWith('UPDATE board_posts')) {
+          assert.match(parameters[0], /\/boards\/inline\/39[^>]*\/>\s*<\/figure><p>[^<]+<\/p><h2>/);
+          assert.equal(parameters[0].match(/<h2>/g).length,4);
+          assert.equal(parameters[0].match(/<p>/g).length,13);
+        }
         if (sql.startsWith('INSERT INTO board_attachments') && failure) throw Error('fixture storage failure');
         return {rows:[]};
       } };
