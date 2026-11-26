@@ -54,7 +54,8 @@ export class SocialService {
     if (!(await this.signupStatus()).available) throw new ServiceUnavailableException('필수 약관 문서가 게시되지 않아 회원가입을 완료할 수 없습니다.');
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
-    if ((email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || email.length > 255 || !displayName || displayName.length > 100) throw new BadRequestException('닉네임과 이메일을 확인해 주세요.');
+    if (displayName.length < 2 || displayName.length > 20) throw new BadRequestException('닉네임은 2~20자로 입력해 주세요.');
+    if ((email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || email.length > 255) throw new BadRequestException('올바른 이메일 주소를 입력해 주세요.');
     if (body.termsAccepted !== true || body.privacyAccepted !== true) throw new BadRequestException('필수 약관에 동의해 주세요.');
     const sessionToken = randomBytes(32).toString('base64url');
     try {

@@ -90,7 +90,7 @@ export default function SocialSignupPage() {
   async function register(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (working || !pending) return;
-    if (!displayName.trim() || displayName.trim().length > 100) { window.alert('닉네임을 100자 이내로 입력해 주세요.'); return; }
+    if (displayName.trim().length < 2 || displayName.trim().length > 20) { window.alert('닉네임은 2~20자로 입력해 주세요.'); return; }
     if (email.trim() && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 255)) { window.alert('올바른 이메일 주소를 입력해 주세요.'); return; }
     if (email.trim() && !emailVerified) { window.alert('이메일 인증을 완료해 주세요.'); return; }
     if (!terms || !privacy) { window.alert('필수 약관에 동의해 주세요.'); return; }
@@ -134,7 +134,7 @@ export default function SocialSignupPage() {
     {!linkMode ? <>
       <form className="member-login-form signup-form" onSubmit={register} noValidate>
         <label htmlFor="social-signup-name">닉네임 <span className="signup-required">*</span></label>
-        <div className="member-login-input"><FieldIcon /><input id="social-signup-name" required maxLength={100} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="표시할 닉네임" /></div>
+        <div className="member-login-input"><FieldIcon /><input id="social-signup-name" required minLength={2} maxLength={20} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="표시할 닉네임" /></div>
         <details className="social-signup-optional-email" open={pending.provider === 'kakao'}><summary>이메일 추가 (선택)</summary><p>이메일을 입력하면 인증 후 연락·복구용으로 저장됩니다. 나중에 마이페이지에서도 추가할 수 있습니다.</p><SignupEmailVerification id="social-signup-email" email={email} onEmailChange={setEmail} onVerifiedChange={setEmailVerified} purpose="social" optional /></details>
         <SignupAgreements terms={terms} privacy={privacy} marketing={marketing} onDocumentsChange={setDocumentVersions} onAllChange={checked => { setTerms(checked); setPrivacy(checked); setMarketing(checked); }} onChange={(key, checked) => { if (key === 'terms') setTerms(checked); else if (key === 'privacy') setPrivacy(checked); else setMarketing(checked); }} />
         {message && <p className="member-login-error" role="alert">{message}</p>}

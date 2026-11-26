@@ -47,13 +47,16 @@ test('가입은 필수 문서 설정과 필수 동의가 있어야 하고 마케
     await assert.rejects(service.register(token, {}), { status: 503 });
     process.env.SOCIAL_SIGNUP_ENABLED = 'true'; process.env.TERMS_POLICY_VERSION = 'approved-test'; process.env.PRIVACY_POLICY_VERSION = 'approved-test'; process.env.LEGAL_DOCUMENTS_PUBLISHED = 'true';
     const body = { displayName: '회원', email: 'member@example.test', termsAccepted: true, privacyAccepted: true };
+    for (const displayName of [' 한 ', '가'.repeat(21)]) {
+      await assert.rejects(service.register(token, { ...body, displayName }), /닉네임은 2~20자/);
+    }
     await assert.rejects(service.register(token, { ...body, privacyAccepted: false }), { status: 400 });
     await assert.rejects(service.register(token, { ...body, email: 'invalid' }), { status: 400 });
     await assert.rejects(service.register(token, body), /missing proof/);
     const result = await service.register(token, body, 'b'.repeat(43));
     assert.equal(result.account.loginId, null);
     assert.equal(created.proofHash, 'proof-hash');
-    const withoutEmail = await service.register(token, { displayName: '회원2', termsAccepted: true, privacyAccepted: true });
+    const withoutEmail = await service.register(token, { displayName: '가'.repeat(20), termsAccepted: true, privacyAccepted: true });
     assert.equal(withoutEmail.account.loginId, null);
     assert.equal(created.email, null);
     assert.equal(created.proofHash, null);
