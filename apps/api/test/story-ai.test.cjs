@@ -13,7 +13,7 @@ const paragraph = '손님이 몰리는 시간을 기록하고 매장 입구에�
 const draft = {
   title:'주문과 수령 동선 나누기', introduction:paragraph,
   sections:['출입구 동선 확인', '수령 위치 안내', '혼잡 시간 점검', '통행 공간 확보'].map(heading => ({
-    heading, paragraphs:Array(3).fill((paragraph + ' ').repeat(2).trim()),
+    heading, paragraphs:Array(3).fill(paragraph.padEnd(160, '가')),
   })),
   alt:'주문과 수령 위치가 나뉜 매장 카운터', imagePrompt:'매장 카운터',
 };
@@ -41,12 +41,12 @@ test('서울 날짜 경계와 한글 본문 길이 및 마크업 검증', () => 
   assert.throws(() => validateDraft({ ...draft, alt:'<img>' }), /invalid_story_draft/);
 });
 
-test('도입과 4~6개 섹션의 문단에만 2,000~3,000자 범위를 적용한다', () => {
+test('도입과 4~6개 섹션의 문단에만 1,800~2,200자 범위를 적용한다', () => {
   const sized = length => ({ ...draft, introduction: '가'.repeat(length % 12 + 12),
     sections: draft.sections.map(section => ({ ...section, paragraphs: Array(3).fill('나'.repeat(Math.floor(length / 12) - 1)) })),
   });
-  for (const length of [2000, 2500, 3000]) assert.doesNotThrow(() => validateDraft(sized(length)));
-  for (const length of [1999, 3001]) assert.throws(() => validateDraft(sized(length)), /invalid_story_length/);
+  for (const length of [1800, 2000, 2200]) assert.doesNotThrow(() => validateDraft(sized(length)));
+  for (const length of [1799, 2201]) assert.throws(() => validateDraft(sized(length)), /invalid_story_length/);
   assert.throws(() => validateDraft({ ...draft, sections: draft.sections.slice(1) }), /invalid_story_sections/);
   assert.throws(() => validateDraft({ ...draft, sections: [...draft.sections, ...draft.sections] }), /invalid_story_sections/);
   for (const heading of ['결론', '1. 서론', '<script>', draft.sections[1].heading]) {
