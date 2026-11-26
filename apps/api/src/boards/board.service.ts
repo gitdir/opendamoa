@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { AccountService } from '../account/account.service';
 import { accountToken } from '../account/account.guard';
@@ -21,6 +21,21 @@ export function boardUploadRoot() {
   if (configured) { if (!isAbsolute(configured)) throw new Error('게시판 저장소는 절대 경로로 설정하세요.'); return configured; }
   if (process.env.NODE_ENV === 'production') throw new Error('운영 게시판 저장소를 설정하세요.');
   return resolve(__dirname, '../../private/boards');
+}
+export async function storeBoardImage(root: string, buffer: Buffer, extension: string) {
+  await mkdir(root, { recursive: true });
+  const name = `${randomBytes(24).toString('hex')}.${extension}`;
+  const path = join(root, name);
+  const file = await open(path, 'wx', 0o600);
+  try {
+    await file.writeFile(buffer);
+    await file.close();
+    return name;
+  } catch (error) {
+    await file.close().catch(() => {});
+    await unlink(path).catch(() => {});
+    throw error;
+  }
 }
 export function verifiedUpload(file: Upload) {
   if (!file?.buffer || file.size > 5 * 1024 * 1024 || file.buffer.length !== file.size || file.originalname.length > 255) throw new BadRequestException('첨부파일은 5MB 이하로 선택하세요.');
@@ -212,9 +227,7 @@ export class BoardService {
     const kind=verifiedUpload(file);
     if (!['image/jpeg','image/png','image/webp'].includes(kind.mime)) throw new BadRequestException('썸네일은 JPG, PNG, WEBP 이미지만 등록할 수 있습니다.');
     const previous=(await this.repository.attachments(idx)).find(item => item.isThumbnail);
-    const root=boardUploadRoot(), stored=`${randomBytes(24).toString('hex')}.${kind.extension}`;
-    await mkdir(root,{recursive:true});
-    await writeFile(join(root,stored),file.buffer,{flag:'wx',mode:0o600});
+    const root=boardUploadRoot(), stored=await storeBoardImage(root,file.buffer,kind.extension);
     let fileIdx:number;
     try {
       fileIdx=await this.repository.addAttachment(idx,stored,file.originalname.replace(/[\\/\u0000-\u001f]/g,'_'),kind.mime,file.size);

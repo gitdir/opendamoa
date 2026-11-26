@@ -1,0 +1,31 @@
+# AI 스토리 발행
+
+- API 빌드 명령은 `npm run build:api`다. 산출물은 `apps/api/dist/cron/story/story-command.js`이며, 배포 API 루트 기준 경로는 `dist/cron/story/story-command.js`다.
+- `node dist/cron/story/story-command.js --dry-run`은 서울 날짜와 CLI 실행 가능 여부를 출력한다. DB, 업로드 저장소, 외부 API에 접근하지 않는다. `npm run build:api` 후 루트에서 `node --test apps/api/test/story-ai.test.cjs`로 모의 흐름을 검증한다.
+- 실제 발행은 `--run`이 필요하다. API 루트의 기존 환경 로딩 규칙을 따르며 Cron용 값은 `--env-file`로 전달한다. DB 변수 `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`과 `GEMINI_API_KEY`, `STORY_AI_AUTHOR_LOGIN_ID`, `BOARD_UPLOAD_DIR`를 설정한다.
+- 작성자 설정 예시는 `STORY_AI_AUTHOR_LOGIN_ID=story_admin`이다. 실제 활성 관리자 계정의 로그인 아이디(`users.login_id`)를 설정한다. 이메일, 닉네임, 내부 번호는 사용할 수 없다. 활성 관리자 계정을 찾지 못하면 외부 API를 호출하기 전에 종료한다.
+- Google AI Studio에서 Gemini Developer API 키를 만들어 서버 전용 `GEMINI_API_KEY`에 설정한다. `STORY_GEMINI_TEXT_MODEL` 기본값은 `gemini-3.1-flash-lite`, `STORY_GEMINI_IMAGE_MODEL` 기본값은 `gemini-3.1-flash-lite-image`다.
+- 기본 텍스트 모델은 일반 텍스트에 무료 티어가 있다. 기본 모델의 Google Search Grounding과 이미지 생성은 결제가 활성화된 프로젝트가 필요하다. 검색은 유료 티어의 포함 할당량을 초과하면 검색 질의별로 과금될 수 있다. 기본 이미지 모델의 1K 이미지 출력 예시는 장당 약 US$0.0336이며 입력과 기타 출력 비용은 별도다. 실제 권한과 한도는 프로젝트별로 확인한다. [Gemini 공식 가격표](https://ai.google.dev/gemini-api/docs/pricing)
+- 조사 요청 한 건에 `googleSearch` 도구를 켠다. Gemini 응답에 검색 질의와 출처 URL이 모두 있어야 다음 단계로 진행한다. 별도 검색 키는 필요 없다. [Google Search Grounding](https://ai.google.dev/gemini-api/docs/google-search)
+- 먼저 대상 DB의 게시판 스키마를 확인하고 `database/migrations/061_story_ai_publication.sql`을 적용한다. 공개 활성 `story` 게시판과 활성 관리자 작성자, API와 Cron에서 함께 접근 가능한 비공개 영구 업로드 디렉터리가 필요하다. DB 사용자는 게시판 데이터·작업 이력 읽기와 쓰기 및 세션 잠금 실행이 가능해야 한다.
+
+## Hostinger hPanel
+
+1. Node.js 24 바이너리, 배포 API의 안정 경로(기존 `hbuilds/current` 관례), 빌드 산출물 및 Cron 계정의 파일 권한을 확인한다. Cron 프로세스가 웹 앱의 환경을 상속한다고 가정하지 않는다.
+2. 환경 파일의 절대 경로를 공개 디렉터리와 Git 밖에 두고 소유자만 읽을 수 있게 한다. 경로는 운영 계정에서 확인한다.
+3. Node Cron 입력이 스크립트와 인자를 분리하는 경우 스크립트는 API 애플리케이션 루트 기준 `dist/cron/story/story-command.js`, 스크립트 인자는 `--run`이다. Node 런타임 환경 파일 옵션을 전달할 수 없는 UI라면 사용자 지정 명령에 아래 형식을 사용한다.
+
+```text
+<Node.js 24 절대 경로> --env-file=<비공개 환경 파일 절대 경로> <API 배포 절대 경로>/dist/cron/story/story-command.js --run
+```
+
+4. 일일 06:00 Asia/Seoul. 스케줄러가 UTC인 경우 `0 21 * * *`이며 한국 날짜는 UTC의 다음 날이다. 스케줄러가 KST라면 `0 6 * * *`를 사용한다.
+
+## 결과 및 실패 확인
+
+- 로그의 `published`와 글 번호로 `/boards/story/{번호}` 및 목록 대표 이미지를 확인한다. `story_ai_publications`에서 날짜·단계·출처·작업 상태를 확인할 수 있다. 글을 수동 삭제해도 해당 일자의 AI 발행 완료 기록은 유지된다.
+- 같은 DB의 실행은 세션 잠금으로 겹치지 않는다. 발행 완료일은 외부 호출 없이 종료한다. 하루 외부 실행은 최대 두 번이다. 시도당 조사 요청 1건, 글·비교 텍스트 기본 요청 최대 4건, 가로 16:9 1K 삽화 요청 1건으로 제한한다. 한 조사 요청에서 Google이 여러 검색 질의를 실행할 수 있다.
+- 구조화 텍스트의 일시적 503에만 1.5초 뒤 한 번 재시도한다. 429는 할당량이나 요청 제한으로 기록하고 종료한다. 검색과 이미지 요청은 자동 반복하지 않는다. 호출마다 모델, 요청 횟수, 제공되는 토큰 사용량을 기록한다.
+- 첫 확인은 배포 컨텍스트의 `--dry-run`과 모의 테스트로 수행한다. 실제 글 생성은 결제 및 게시를 수반하므로 운영 Cron 등록 전에 권한과 저장 경로를 준비하고, 승인된 검증 환경에서만 `--run`을 실행해 검색 근거, 이미지 및 발행 상태를 확인한다.
+- 실패 로그의 단계와 원인을 해결한 후 한도가 남았을 때 같은 명령을 다시 실행할 수 있다. 글·첨부·발행 상태는 같은 트랜잭션에서 저장한다. 연결 단절로 커밋 결과가 불명확하면 게시 이미지 파손을 피하기 위해 파일을 남긴다.
+- 의미 비교는 전체 아카이브를 로컬에서 순위화한 뒤 관련도 상위 텍스트만 모델에 전달하는 방식이다. 자동 판단에는 누락 가능성이 있으므로 발행 로그와 게시된 글을 운영자가 점검한다.

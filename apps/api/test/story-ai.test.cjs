@@ -1,0 +1,159 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { mkdtemp, readdir, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { DummyDriver, Kysely, MysqlAdapter, MysqlIntrospector, MysqlQueryCompiler } = require('kysely');
+const { StoryGemini } = require('../dist/cron/story/story-gemini');
+const { chooseTopic, duplicatesDraft, validateDraft } = require('../dist/cron/story/story-content');
+const { publishDailyStory, seoulDate } = require('../dist/cron/story/story-publication');
+
+const time = () => new Date('2026-11-26T15:00:00.000Z');
+const paragraph = '손님이 몰리는 시간을 기록하고 매장 입구에서 주문 대기 줄이 통행을 막는지 살펴보세요. 주문과 상품 수령 위치를 나누고 현장 근무자에게 동선을 확인 받은 뒤 바닥 표시를 조정합니다.';
+const draft = { title:'주문과 수령 동선 나누기', paragraphs:Array(5).fill((paragraph + ' ').repeat(2).trim()), alt:'주문과 수령 위치가 나뉜 매장 카운터', imagePrompt:'매장 카운터' };
+const candidates = ['주문 대기 동선 설계', '간판 야간 밝기 확인', '재고 표시 기준 정하기'].map(question => ({ question, rationale:'실제 매장에서 확인할 항목' }));
+
+test('서울 날짜 경계와 한글 본문 길이 및 마크업 검증', () => {
+  assert.equal(seoulDate(time()), '2026-11-27');
+  assert.equal(seoulDate(new Date(time().getTime()-1)), '2026-11-26');
+  assert.equal(validateDraft(draft), draft);
+  assert.throws(() => validateDraft({ ...draft, paragraphs:['짧은 본문'] }), /invalid_story_draft/);
+  assert.throws(() => validateDraft({ ...draft, alt:'<img>' }), /invalid_story_draft/);
+  assert.throws(() => validateDraft({ ...draft, paragraphs:Array(4).fill('짧은 문단') }), /invalid_story_length/);
+});
+
+test('오래된 수동 글도 의미 비교 후보로 사용하고 모두 겹치면 선택하지 않는다', async () => {
+  const archive = [{ idx:1,title:'매장 주문 대기 동선 설계법',body:'<p>수령대를 분리해 줄을 정리합니다.</p>' },
+    ...Array.from({ length:20 }, (_,i) => ({ idx:100+i,title:'회계 관리',body:'정산과 회계' }))];
+  const client = { structured: async (_instructions, input) => {
+    if (!input.matches) return { candidates };
+    assert.equal(input.matches[0].existing[0].idx,1);
+    return { index:-1 };
+  } };
+  assert.equal(await chooseTopic(client, '모의 조사', archive), null);
+  assert.equal(await duplicatesDraft({ structured: async (_instruction, input) => {
+    assert.equal(input.existing[0].idx,1);
+    return { duplicate:1 };
+  } }, draft, archive), true);
+});
+
+test('키가 비어 있으면 Gemini 요청을 시작하지 않는다', t => {
+  const original = process.env.GEMINI_API_KEY;
+  t.after(() => { if (original === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = original; });
+  delete process.env.GEMINI_API_KEY;
+  assert.throws(() => new StoryGemini().validate(), /missing_gemini_api_key/);
+});
+
+test('조사는 실제 웹 검색 결과와 출처를 요구하며 이미지 요청을 한 장으로 제한한다', async t => {
+  const requests = [];
+  const key = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'mock-key';
+  t.after(() => {
+    if (key === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = key;
+  });
+  const client = new StoryGemini({ async generateContent(params) {
+    requests.push(params);
+    if (requests.length === 4) throw { status: 429, message: 'provider private error' };
+    if (requests.length === 5) throw { status: 503 };
+    const parts = requests.length === 3 ? [{ inlineData:{ data:'YWJj', mimeType:'image/png' } }]
+      : [{ text: requests.length === 6 ? '{"index":0}' : '조사 노트' }];
+    return { candidates:[{ finishReason:'STOP', content:{parts}, ...(requests.length === 2 ? {
+      groundingMetadata:{webSearchQueries:['소상공인'],groundingChunks:[{web:{uri:'https://example.test/report'}}]},
+    } : {}) }] };
+  } });
+  client.validate();
+  await assert.rejects(client.research('2026-11-27'), /research_sources_missing/);
+  assert.deepEqual((await client.research('2026-11-27')).sources, ['https://example.test/report']);
+  assert.deepEqual(requests[1].config.tools,[{googleSearch:{}}]);
+  assert.equal(requests[1].config.httpOptions.retryOptions.attempts,1);
+  assert.equal((await client.illustration('상점')).mimeType,'image/png');
+  assert.equal(requests[2].config.candidateCount,1);
+  assert.equal(requests[2].config.imageConfig.aspectRatio,'16:9');
+  await assert.rejects(client.illustration('상점'), { message:'gemini_quota_or_rate_limit' });
+  assert.equal(requests.length,4);
+  assert.deepEqual(await client.structured('비교',{}, {type:'object'},100), {index:0});
+  assert.equal(requests.length,6);
+});
+
+test('잠금 충돌, 발행 실패 정리, 재시도 발행, 같은 날짜 호출 생략', async t => {
+  const root = await mkdtemp(join(tmpdir(),'story-ai-'));
+  const oldRoot = process.env.BOARD_UPLOAD_DIR;
+  const oldAuthor = process.env.STORY_AI_AUTHOR_LOGIN_ID;
+  process.env.BOARD_UPLOAD_DIR = root;
+  process.env.STORY_AI_AUTHOR_LOGIN_ID = ' Story_Admin ';
+  t.after(async () => {
+    if (oldRoot === undefined) delete process.env.BOARD_UPLOAD_DIR; else process.env.BOARD_UPLOAD_DIR = oldRoot;
+    if (oldAuthor === undefined) delete process.env.STORY_AI_AUTHOR_LOGIN_ID; else process.env.STORY_AI_AUTHOR_LOGIN_ID = oldAuthor;
+    await rm(root,{recursive:true,force:true});
+  });
+  let locked=false, attempts=0, status, pending, failure=true, researchCalls=0, imageCalls=0, commits=0;
+  let eligibleAuthor=true;
+  let reachedResearch, releaseResearch;
+  const entered = new Promise(resolve => { reachedResearch=resolve; });
+  const proceed = new Promise(resolve => { releaseResearch=resolve; });
+  class Driver extends DummyDriver {
+    async acquireConnection() {
+      return { executeQuery: async ({sql,parameters}) => {
+        if (sql.includes('GET_LOCK')) { if (locked) return { rows:[{acquired:0}] }; locked=true; return { rows:[{acquired:1}] }; }
+        if (sql.includes('RELEASE_LOCK')) { locked=false; return {rows:[]}; }
+        if (sql.startsWith('SELECT status_code')) return {rows:status ? [{status,attempts}] : []};
+        if (sql.startsWith('SELECT idx FROM users')) {
+          assert.deepEqual(parameters, ['story_admin']);
+          assert.match(sql, /login_id=\?\s+AND status_code='active' AND role_code='admin'/);
+          return {rows:eligibleAuthor ? [{idx:10}] : []};
+        }
+        if (sql.startsWith('SELECT b.idx') || sql.startsWith('SELECT idx FROM boards')) return {rows:[{idx:12}]};
+        if (sql.startsWith('SELECT idx,title,body')) return {rows:[]};
+        if (sql.startsWith('INSERT INTO story_ai_publications')) { attempts++; status='running'; }
+        if (sql.includes("SET status_code='failed'")) status='failed';
+        if (sql.includes("SET status_code='published'")) { pending='published'; return {rows:[],numAffectedRows:1n}; }
+        if (sql.startsWith('INSERT INTO board_posts')) {
+          assert.equal(parameters[1],10);
+          return {rows:[],insertId:70n};
+        }
+        if (sql.startsWith('INSERT INTO board_inline_images')) return {rows:[],insertId:39n};
+        if (sql.startsWith('UPDATE board_posts')) assert.match(parameters[0], /\/boards\/inline\/39/);
+        if (sql.startsWith('INSERT INTO board_attachments') && failure) throw Error('fixture storage failure');
+        return {rows:[]};
+      } };
+    }
+    async commitTransaction() { status=pending; commits++; pending=undefined; }
+    async rollbackTransaction() { pending=undefined; }
+  }
+  const db = new Kysely({ dialect: {
+    createDriver:()=>new Driver(), createAdapter:()=>new MysqlAdapter(),
+    createQueryCompiler:()=>new MysqlQueryCompiler(), createIntrospector:db=>new MysqlIntrospector(db),
+  } });
+  t.after(() => db.destroy());
+  const image=Buffer.alloc(18);
+  image.write('RIFF'); image.writeUInt32LE(10,4); image.write('WEBP',8);
+  const client = { validate(){}, async research() { researchCalls++; reachedResearch(); await proceed; return {notes:'조사',sources:['https://example.test'],retrievedAt:time().toISOString()}; },
+    async structured(_instructions,input) { return input.topic ? draft : { candidates }; },
+    async illustration() { imageCalls++; return { buffer:image, mimeType:'image/webp' }; } };
+  delete process.env.STORY_AI_AUTHOR_LOGIN_ID;
+  await assert.rejects(publishDailyStory(db,client,time), /STORY_AI_AUTHOR_LOGIN_ID_missing/);
+  for (const value of ['10','admin@example.test','관리자']) {
+    process.env.STORY_AI_AUTHOR_LOGIN_ID = value;
+    await assert.rejects(publishDailyStory(db,client,time), /STORY_AI_AUTHOR_LOGIN_ID_invalid/);
+  }
+  process.env.STORY_AI_AUTHOR_LOGIN_ID = ' Story_Admin ';
+  eligibleAuthor=false;
+  await assert.rejects(publishDailyStory(db,client,time), /STORY_AI_AUTHOR_LOGIN_ID_active_admin_not_found/);
+  assert.equal(researchCalls,0);
+  assert.equal(attempts,0);
+  eligibleAuthor=true;
+  const first = publishDailyStory(db,client,time);
+  await entered;
+  assert.equal(await publishDailyStory(db,client,time),'busy');
+  releaseResearch();
+  await assert.rejects(first,/fixture storage failure/);
+  assert.deepEqual(await readdir(root),[]);
+  assert.equal(status,'failed');
+  failure=false;
+  assert.equal(await publishDailyStory(db,client,time),'published');
+  assert.equal(commits,1);
+  assert.equal((await readdir(root)).length,2);
+  assert.equal(await publishDailyStory(db,client,time),'already_published');
+  assert.equal(researchCalls,2);
+  assert.equal(imageCalls,2);
+});
