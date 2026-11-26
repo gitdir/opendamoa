@@ -116,9 +116,10 @@
 }
 .board-gallery-story .board-thumb { position: relative; overflow: hidden; }
 .board-gallery-story .board-thumb img { transition: transform 300ms ease; }
-.board-gallery-story .board-thumb img[alt=""] { position:absolute; inset:0; scale:1.28; }
+.board-gallery-story .board-thumb:has(img[alt=""]) { display:block; aspect-ratio:auto; }
+.board-gallery-story .board-thumb img[alt=""] { display:block; height:auto; }
 @media (hover:hover) {
-  .board-gallery-story .board-card:hover .board-thumb img { transform: scale(1.05); }
+  .board-gallery-story .board-card:hover .board-thumb img:not([alt=""]) { transform: scale(1.05); }
 }
 @media (prefers-reduced-motion:reduce) {
   .board-gallery-story .board-thumb img { transition: none; }
@@ -235,6 +236,7 @@
 .board-story-related .board-card-current { position:relative; border-color:#f00638; }
 .board-current-badge { position:absolute; top:8px; right:8px; padding:4px 8px; border-radius:999px; background:#f00638; color:#fff; font-size:11px; font-weight:700; }
 @media (max-width:640px) {
+  .board-page .container.board-story-list { padding-inline:0; }
   .board-page .container.board-story-page { padding-inline:0; }
   .board-story-page .board-story-body.sun-editor-editable { padding-inline:0; }
   .board-story-page .board-story-body figure { margin-inline:0; }
