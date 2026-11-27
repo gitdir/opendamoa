@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { Pagination } from '../../../components/Pagination';
 import { getPublicApi } from '../../../lib/businessApi';
 import { formatNumber, won } from './money';
@@ -40,22 +41,41 @@ export async function StartupCostComparison({ searchParams, comparison }: Compar
   const sort = typeof raw.sort === 'string' && Object.hasOwn(sorts, raw.sort) ? raw.sort : 'asc';
   const page = typeof raw.page === 'string' && /^[1-9]\d{0,5}$/.test(raw.page) ? raw.page : '1';
   const params = new URLSearchParams({ q, sort, page });
-  const result = await getPublicApi<Result>(`${pathname}?${params}`).catch(() => null);
+  const data = getPublicApi<Result>(`${pathname}?${params}`).catch(() => null);
 
   return <main className="franchise-page cafe-cost">
     <h1>{title}</h1>
     <p className="franchise-intro">{description} {basis}</p>
-    {result && <dl className="cafe-cost-summary">
-      <div><dt>비교 가능 브랜드</dt><dd>{formatNumber.format(result.comparable)}개</dd></div>
-      <div><dt>보고된 최저 창업비용</dt><dd>{won(result.lowest) ?? '-'}</dd></div>
-      <div><dt>자료 기준연도</dt><dd>{result.year ? `${result.year}년` : '-'}</dd></div>
-    </dl>}
+    <Suspense fallback={<ComparisonSummary />} key={`summary:${params}`}>
+      <LoadedSummary data={data} />
+    </Suspense>
     <form action={pathname} className="cafe-cost-filters" aria-label="창업비용 검색">
       <label>브랜드명<input name="q" type="search" defaultValue={q} maxLength={100} placeholder="브랜드명을 입력하세요" /></label>
       <label>정렬<select name="sort" defaultValue={sort}>{Object.entries(sorts).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <button type="submit">검색</button>
     </form>
-    {!result ? <p role="status">창업비용 자료를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+    <Suspense fallback={<p role="status">창업비용 자료를 불러오는 중입니다.</p>} key={`results:${params}`}>
+      <ComparisonResults data={data} pathname={pathname} q={q} sort={sort} />
+    </Suspense>
+  </main>;
+}
+
+function ComparisonSummary({ result }: { result?: Result }) {
+  return <dl className="cafe-cost-summary" aria-busy={!result}>
+    <div><dt>비교 가능 브랜드</dt><dd>{result ? `${formatNumber.format(result.comparable)}개` : '–'}</dd></div>
+    <div><dt>보고된 최저 창업비용</dt><dd>{result ? (won(result.lowest) ?? '-') : '–'}</dd></div>
+    <div><dt>자료 기준연도</dt><dd>{result?.year ? `${result.year}년` : '-'}</dd></div>
+  </dl>;
+}
+
+async function LoadedSummary({ data }: { data: Promise<Result | null> }) {
+  const result = await data;
+  return result && <ComparisonSummary result={result} />;
+}
+
+async function ComparisonResults({ data, pathname, q, sort }: { data: Promise<Result | null>; pathname: string; q: string; sort: string }) {
+  const result = await data;
+  return !result ? <p role="status">창업비용 자료를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
       : result.items.length === 0 ? <p>조건에 맞는 비교 자료가 없습니다.</p>
       : <>
         <div className="cafe-cost-scroll" tabIndex={0} role="region" aria-label="창업비용 비교표">
@@ -74,6 +94,5 @@ export async function StartupCostComparison({ searchParams, comparison }: Compar
         </div>
         <p className="cafe-cost-note">매출 배수 = 같은 해 연평균 매출 ÷ 공시 창업비용. 운영비·순이익은 반영되지 않으며 실제 비용과 다를 수 있습니다.</p>
         <Pagination pathname={pathname} query={{ ...(q ? { q } : {}), ...(sort !== 'asc' ? { sort } : {}) }} page={result.page} totalPages={result.totalPages} />
-      </>}
-  </main>;
+      </>;
 }
