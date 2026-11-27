@@ -24,7 +24,13 @@
 .cafe-cost-table tbody .cafe-cost-total { color:#a51b35; }
 .cafe-cost-note { margin-top:8px; text-align:right; }
 @media (max-width:600px) {
-  .cafe-cost-summary { gap:6px; }
-  .cafe-cost-summary div { padding:8px; }
+  .cafe-cost-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .cafe-cost-summary div { padding:10px; }
+  .cafe-cost-summary dt { overflow-wrap:normal; word-break:keep-all; }
+  .cafe-cost-summary div:last-child { display:flex; grid-column:1/-1; align-items:center; justify-content:space-between; gap:8px; }
+  .cafe-cost-summary div:last-child dd { margin:0; font-size:var(--font-franchise-secondary); }
+  .cafe-cost-filters { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
+  .cafe-cost-filters label:first-child { grid-column:1/-1; }
+  .cafe-cost-filters :is(input,select) { width:100%; }
   .cafe-cost-table th:first-child { width:128px; }
 }

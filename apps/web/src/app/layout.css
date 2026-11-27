@@ -66,10 +66,11 @@
 .mobile-drawer-layer.is-open .mobile-drawer-close { visibility:visible; }
 .mobile-drawer-menu { display:flex; flex-direction:column; }
 .mobile-drawer-link { position:relative; display:flex; min-height:52px; align-items:center; padding-inline:14px; font-size:var(--font-header-mobile-nav); font-weight:600; color:#0c1c4d; }
-.mobile-drawer-link + .mobile-drawer-link { border-top:1px solid #e5eaf1; }
 .mobile-drawer-link.is-active { color:#f20b35; }
-.mobile-drawer-link.is-active::before { content:""; position:absolute; left:0; width:3px; height:20px; border-radius:2px; background:#f20b35; }
-.mobile-drawer-child { min-height:42px; padding-left:32px; font-size:calc(var(--font-header-mobile-nav) - 2px); }
+.mobile-drawer-link.is-active:not(.mobile-drawer-child)::before { content:""; position:absolute; left:0; width:3px; height:20px; border-radius:2px; background:#f20b35; }
+.mobile-drawer-child { min-height:40px; padding-left:32px; font-size:calc(var(--font-header-mobile-nav) - 1px); }
+.mobile-drawer-toggle { width:100%; min-height:40px; height:40px; margin-block:6px; justify-content:space-between; border:0; background:transparent; }
+.mobile-drawer-toggle[aria-expanded="true"] svg { transform:rotate(180deg); }
 .mobile-drawer-menu > div + div { border-top:1px solid #e5eaf1; }
 .mobile-drawer-bottom { margin-top:auto; padding-top:24px; }
 .mobile-drawer-auth-actions { display:flex; flex-direction:column; gap:10px; margin-bottom:8px; }
@@ -116,8 +117,7 @@
 .cms-page-content table { max-width:100%; border-collapse:collapse; }
 .cms-page-content :is(th,td) { padding:8px; border:1px solid #dce6f2; }
 @media (min-width:1024px) { .sign-secondary-inner { padding-left:346px; gap:16px; } .sign-secondary-actions { display:flex; flex:none; align-items:center; gap:10px; margin-left:auto; } .sign-secondary-register { display:block; flex:none; } }
-@media (max-width:1023px) { .sign-secondary-nav.is-empty { display:none; } }
-@media (max-width:639px) { .sign-secondary-inner { min-height:48px; gap:32px; } }
+@media (max-width:1023px) { .sign-secondary-nav { display:none; } }
 
 /* 푸터 */
 .site-footer { margin-top:auto; border-top:1px solid #e5eaf1; background:#f5f8fc; color:#66758c; font-size:var(--font-footer-body); }

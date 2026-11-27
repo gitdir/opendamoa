@@ -111,7 +111,7 @@ function parseQuery(query: Record<string, unknown>) {
 }
 
 // 최신 공시의 정확한 식별쌍마다 한 행만 대표로 삼고, 최신 행이 모두 숨김이면 과거 행도 되살리지 않는다.
-function brandRows(mode: 'detail' | 'listing' | 'filters', target?: { id: string; name: string }) {
+function brandRows(mode: 'detail' | 'listing' | 'filters', target?: { id: string; name: string }, comparisonNames?: RawBuilder<unknown>) {
   const detail = mode === 'detail';
   const filters = mode === 'filters';
   return sql`
@@ -124,6 +124,7 @@ function brandRows(mode: 'detail' | 'listing' | 'filters', target?: { id: string
       ROW_NUMBER() OVER brand_order AS display_rank
     FROM franchise_brands
     WHERE brand_mnno IS NOT NULL AND OCTET_LENGTH(brand_mnno) > 0 AND brand_nm IS NOT NULL AND OCTET_LENGTH(brand_nm) > 0
+      ${comparisonNames ? sql`AND BINARY brand_nm IN (${comparisonNames})` : sql``}
       ${target ? sql`AND (BINARY brand_nm = BINARY ${target.name} OR BINARY brand_mnno = BINARY ${target.id})` : sql``}
     WINDOW brand_order AS (PARTITION BY BINARY brand_mnno, BINARY brand_nm ORDER BY reporting_year DESC, is_visible DESC, idx)
       ${detail ? sql`, source_pair AS (PARTITION BY BINARY brand_mnno, BINARY jnghdqrtrs_mnno)` : sql``}
@@ -233,25 +234,36 @@ export class FranchiseListingRepository {
     const subindustry = kind === 'cafe' ? '커피' : kind === 'chicken' ? '치킨' : null;
     // 공시 합계 원본은 천원 단위이므로 1억 원을 100,000천원으로 비교한다.
     const budget = kind === 'under-100m' ? sql`AND c.smtn_amt BETWEEN 1 AND 100000` : sql``;
+    // 비용 자료가 있는 이름만 후보로 좁혀도 같은 이름의 과거·숨김 행은 모두 모호성 검사에 남는다.
+    const comparisonNames = sql`SELECT BINARY c.brand_nm FROM franchise_startup_costs c WHERE c.brand_nm IS NOT NULL
+      ${subindustry ? sql`AND BINARY c.induty_lclas_nm = BINARY '외식' AND BINARY c.induty_mlsfc_nm = BINARY ${subindustry}` : sql``}
+      ${budget}
+      ${search ? sql`AND LOCATE(${search}, ${compactSearchColumn('c.brand_nm')}) > 0` : sql``}`;
+    // 통계로 정렬할 때만 전체 후보에 통계를 붙인다. 나머지는 페이지를 확정한 뒤 조회한다.
+    const needsStoreSort = sort === 'stores-asc' || sort === 'stores-desc' || sort === 'sales-ratio';
+    const storeFields = (cost: RawBuilder<unknown>) => sql`
+      CASE WHEN s.frcs_cnt >= 0 THEN s.frcs_cnt END AS storeCount,
+      CASE WHEN s.avrg_sls_amt > 0 THEN s.avrg_sls_amt END AS annualSales,
+      CASE WHEN s.avrg_sls_amt > 0 AND ${cost} > 0
+        THEN CAST(s.avrg_sls_amt AS DECIMAL(40,16)) / NULLIF(${cost}, 0) END AS salesRatio`;
+    const storeJoin = matchStatistics('s', 'franchise_store_stats', false, sql`y.year`);
     const { rows } = await sql<{
       brand_mnno: string | null; brand_nm: string | null; year: string | null; lowest: string | null;
       totalRows: number; comparable: number; page: number;
       fee: string | null; education: string | null; deposit: string | null; other: string | null; total: string | null;
       storeCount: number | string | null; annualSales: string | null; salesRatio: string | null;
     }>`
-      ${brandRows('listing')}, source_year AS (
+      ${brandRows('listing', undefined, comparisonNames)}, source_year AS (
         SELECT MAX(reporting_year) AS year FROM franchise_startup_costs
         ${subindustry ? sql`WHERE BINARY induty_lclas_nm = BINARY '외식' AND BINARY induty_mlsfc_nm = BINARY ${subindustry}` : sql``}
       ), matched AS (
         SELECT v.idx, v.brand_mnno, v.brand_nm, c.jng_bzmn_jng_amt AS fee, c.jng_bzmn_edu_amt AS education,
-          c.jng_bzmn_assrnc_amt AS deposit, c.jng_bzmn_etc_amt AS other, CASE WHEN c.smtn_amt > 0 THEN c.smtn_amt END AS total,
-          CASE WHEN s.frcs_cnt >= 0 THEN s.frcs_cnt END AS storeCount,
-          CASE WHEN s.avrg_sls_amt > 0 THEN s.avrg_sls_amt END AS annualSales,
-          CASE WHEN s.avrg_sls_amt > 0 AND c.smtn_amt > 0
-            THEN CAST(s.avrg_sls_amt AS DECIMAL(40,16)) / NULLIF(c.smtn_amt, 0) END AS salesRatio
+          c.jng_bzmn_assrnc_amt AS deposit, c.jng_bzmn_etc_amt AS other, CASE WHEN c.smtn_amt > 0 THEN c.smtn_amt END AS total
+          ${needsStoreSort ? sql`, ${storeFields(sql`c.smtn_amt`)}`
+            : sql`, v.corp_nm, v.induty_lclas_nm, v.induty_mlsfc_nm, v.pair_count, v.tuple_count`}
         FROM visible v CROSS JOIN source_year y
         ${matchStatistics('c', 'franchise_startup_costs', false, sql`y.year`)}
-        ${matchStatistics('s', 'franchise_store_stats', false, sql`y.year`)}
+        ${needsStoreSort ? storeJoin : sql``}
         WHERE c.idx IS NOT NULL
           ${subindustry ? sql`AND BINARY v.induty_lclas_nm = BINARY '외식' AND BINARY v.induty_mlsfc_nm = BINARY ${subindustry}` : sql``}
           ${budget}
@@ -262,13 +274,21 @@ export class FranchiseListingRepository {
       ), summary AS (
         SELECT COUNT(*) AS totalRows, COUNT(total) AS comparable, MIN(total) AS lowest,
           LEAST(${Number(page)}, GREATEST(1, CEIL(COUNT(*) / ${pageSize}))) AS page FROM matched
+      ), selected AS (
+        SELECT n.*, y.year, s.lowest, s.totalRows, s.comparable, s.page
+        FROM source_year y CROSS JOIN summary s LEFT JOIN numbered n
+          ON n.rowNumber > (s.page - 1) * ${pageSize} AND n.rowNumber <= s.page * ${pageSize}
+        ${needsStoreSort ? sql`` : sql`LIMIT ${pageSize}`}
+      ), display_rows AS (
+        SELECT v.* ${needsStoreSort ? sql`` : sql`, ${storeFields(sql`v.total`)}`}
+        FROM selected v
+        ${needsStoreSort ? sql`` : sql`CROSS JOIN source_year y ${storeJoin}`}
       )
-      SELECT n.brand_mnno, n.brand_nm, y.year, CAST(s.lowest AS CHAR) AS lowest, s.totalRows, s.comparable, s.page,
+      SELECT n.brand_mnno, n.brand_nm, n.year, CAST(n.lowest AS CHAR) AS lowest, n.totalRows, n.comparable, n.page,
         CAST(n.fee AS CHAR) AS fee, CAST(n.education AS CHAR) AS education, CAST(n.deposit AS CHAR) AS deposit,
         CAST(n.other AS CHAR) AS other, CAST(n.total AS CHAR) AS total,
         n.storeCount, CAST(n.annualSales AS CHAR) AS annualSales, CAST(n.salesRatio AS CHAR) AS salesRatio
-      FROM source_year y CROSS JOIN summary s LEFT JOIN numbered n
-        ON n.rowNumber > (s.page - 1) * ${pageSize} AND n.rowNumber <= s.page * ${pageSize}
+      FROM display_rows n
       ORDER BY n.rowNumber
     `.execute(this.database.db);
     const summary = rows[0];
