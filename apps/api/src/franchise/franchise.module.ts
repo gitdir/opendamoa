@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Header, Injectable, Module, NotFoundException, Param, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 import { DatabaseService } from '../database/database.service';
 import { AdminModule } from '../admin/admin.module';
 import { AdminGuard } from '../admin/auth/admin.guard';
@@ -17,6 +17,14 @@ const ordering = {
   name: sql`brand_nm ASC`,
 };
 const pageSize = 32;
+const cafeCostOrder = {
+  asc: sql`total IS NULL, total ASC`,
+  desc: sql`total IS NULL, total DESC`,
+  name: sql`brand_nm ASC`,
+  'sales-ratio': sql`salesRatio IS NULL, salesRatio DESC`,
+  'stores-desc': sql`storeCount IS NULL, storeCount DESC`,
+  'stores-asc': sql`storeCount IS NULL, storeCount ASC`,
+};
 
 type CostRow = {
   year: string; franchiseFee: string | null; educationFee: string | null;
@@ -149,14 +157,15 @@ function brandRows(mode: 'detail' | 'listing' | 'filters', target?: { id: string
 
 // 통계에는 관리번호가 없으므로 숨김 자료까지 모호성 판단에만 사용하고, 한 후보의 정확한 명칭 조합만 연결한다.
 // 058의 원본 바이트 식별 열과 기준연도 인덱스를 사용해 통계 테이블 두 곳을 각각 조회한다.
-function matchStatistics(alias: string, table: string, latestOnly = true) {
+function matchStatistics(alias: string, table: string, latestOnly = true, year?: RawBuilder<unknown>) {
   const fields = ['brand_nm', 'corp_nm', 'induty_lclas_nm', 'induty_mlsfc_nm'];
   return sql`
     LEFT JOIN ${sql.table(table)} AS ${sql.ref(alias)} ON
       v.pair_count = 1 AND v.tuple_count = 1
       AND OCTET_LENGTH(TRIM(v.corp_nm)) > 0 AND OCTET_LENGTH(TRIM(v.induty_lclas_nm)) > 0
       AND OCTET_LENGTH(TRIM(v.induty_mlsfc_nm)) > 0
-      ${latestOnly ? sql`AND ${sql.ref(alias + '.reporting_year')} = (SELECT MAX(reporting_year) FROM ${sql.table(table)})` : sql``}
+      ${year ? sql`AND ${sql.ref(alias + '.reporting_year')} = ${year}`
+        : latestOnly ? sql`AND ${sql.ref(alias + '.reporting_year')} = (SELECT MAX(reporting_year) FROM ${sql.table(table)})` : sql``}
       AND ${sql.join(fields.map(field => sql`${sql.ref(alias + '.' + field + '_identity')}
         = CONCAT(0x01, CAST(${sql.ref('v.' + field)} AS BINARY))`), sql` AND `)}
   `;
@@ -211,6 +220,68 @@ const detailStatistics = sql`
 @Injectable()
 export class FranchiseListingRepository {
   constructor(private readonly database: DatabaseService) {}
+
+  async startupComparison(query: Record<string, unknown>, kind: 'cafe' | 'chicken' | 'under-100m') {
+    const q = query.q ?? '';
+    const sort = query.sort ?? 'asc';
+    const page = query.page ?? '1';
+    if (typeof q !== 'string' || q.length > 100 || typeof sort !== 'string' || !Object.hasOwn(cafeCostOrder, sort)
+      || typeof page !== 'string' || !/^[1-9]\d{0,5}$/.test(page)) {
+      throw new BadRequestException('검색 조건을 확인해 주세요.');
+    }
+    const search = compactSearchText(q);
+    const subindustry = kind === 'cafe' ? '커피' : kind === 'chicken' ? '치킨' : null;
+    // 공시 합계 원본은 천원 단위이므로 1억 원을 100,000천원으로 비교한다.
+    const budget = kind === 'under-100m' ? sql`AND c.smtn_amt BETWEEN 1 AND 100000` : sql``;
+    const { rows } = await sql<{
+      brand_mnno: string | null; brand_nm: string | null; year: string | null; lowest: string | null;
+      totalRows: number; comparable: number; page: number;
+      fee: string | null; education: string | null; deposit: string | null; other: string | null; total: string | null;
+      storeCount: number | string | null; annualSales: string | null; salesRatio: string | null;
+    }>`
+      ${brandRows('listing')}, source_year AS (
+        SELECT MAX(reporting_year) AS year FROM franchise_startup_costs
+        ${subindustry ? sql`WHERE BINARY induty_lclas_nm = BINARY '외식' AND BINARY induty_mlsfc_nm = BINARY ${subindustry}` : sql``}
+      ), matched AS (
+        SELECT v.idx, v.brand_mnno, v.brand_nm, c.jng_bzmn_jng_amt AS fee, c.jng_bzmn_edu_amt AS education,
+          c.jng_bzmn_assrnc_amt AS deposit, c.jng_bzmn_etc_amt AS other, CASE WHEN c.smtn_amt > 0 THEN c.smtn_amt END AS total,
+          CASE WHEN s.frcs_cnt >= 0 THEN s.frcs_cnt END AS storeCount,
+          CASE WHEN s.avrg_sls_amt > 0 THEN s.avrg_sls_amt END AS annualSales,
+          CASE WHEN s.avrg_sls_amt > 0 AND c.smtn_amt > 0
+            THEN CAST(s.avrg_sls_amt AS DECIMAL(40,16)) / NULLIF(c.smtn_amt, 0) END AS salesRatio
+        FROM visible v CROSS JOIN source_year y
+        ${matchStatistics('c', 'franchise_startup_costs', false, sql`y.year`)}
+        ${matchStatistics('s', 'franchise_store_stats', false, sql`y.year`)}
+        WHERE c.idx IS NOT NULL
+          ${subindustry ? sql`AND BINARY v.induty_lclas_nm = BINARY '외식' AND BINARY v.induty_mlsfc_nm = BINARY ${subindustry}` : sql``}
+          ${budget}
+          ${search ? sql`AND LOCATE(${search}, ${compactSearchColumn('v.brand_nm')}) > 0` : sql``}
+      ), numbered AS (
+        SELECT matched.*, ROW_NUMBER() OVER (ORDER BY ${cafeCostOrder[sort as keyof typeof cafeCostOrder]}, brand_nm, idx) AS rowNumber
+        FROM matched
+      ), summary AS (
+        SELECT COUNT(*) AS totalRows, COUNT(total) AS comparable, MIN(total) AS lowest,
+          LEAST(${Number(page)}, GREATEST(1, CEIL(COUNT(*) / ${pageSize}))) AS page FROM matched
+      )
+      SELECT n.brand_mnno, n.brand_nm, y.year, CAST(s.lowest AS CHAR) AS lowest, s.totalRows, s.comparable, s.page,
+        CAST(n.fee AS CHAR) AS fee, CAST(n.education AS CHAR) AS education, CAST(n.deposit AS CHAR) AS deposit,
+        CAST(n.other AS CHAR) AS other, CAST(n.total AS CHAR) AS total,
+        n.storeCount, CAST(n.annualSales AS CHAR) AS annualSales, CAST(n.salesRatio AS CHAR) AS salesRatio
+      FROM source_year y CROSS JOIN summary s LEFT JOIN numbered n
+        ON n.rowNumber > (s.page - 1) * ${pageSize} AND n.rowNumber <= s.page * ${pageSize}
+      ORDER BY n.rowNumber
+    `.execute(this.database.db);
+    const summary = rows[0];
+    return {
+      year: summary.year, lowest: summary.lowest, comparable: Number(summary.comparable), page: Number(summary.page),
+      totalPages: Math.ceil(Number(summary.totalRows) / pageSize),
+      items: rows.flatMap(row => row.brand_mnno && row.brand_nm ? [{
+        brandCode: brandCode(row.brand_mnno, row.brand_nm), name: row.brand_nm,
+        fee: row.fee, education: row.education, deposit: row.deposit, other: row.other, total: row.total,
+        storeCount: row.storeCount == null ? null : Number(row.storeCount), annualSales: row.annualSales, salesRatio: row.salesRatio,
+      }] : []),
+    };
+  }
 
   private async presentation(code: string) {
     const { rows: [row] } = await sql<{ logoUrl: string | null; homepageUrl: string | null }>`
@@ -473,6 +544,15 @@ class FranchiseListingController {
 
   @Get('filters')
   filters() { return this.repository.industries(); }
+
+  @Get('cafe-cost')
+  cafeCosts(@Query() query: Record<string, unknown>) { return this.repository.startupComparison(query, 'cafe'); }
+
+  @Get('chicken-cost')
+  chickenCosts(@Query() query: Record<string, unknown>) { return this.repository.startupComparison(query, 'chicken'); }
+
+  @Get('under-100m')
+  under100m(@Query() query: Record<string, unknown>) { return this.repository.startupComparison(query, 'under-100m'); }
 
   @Get(':brandCode')
   detail(@Param('brandCode') code: string) { return this.repository.detail(code); }

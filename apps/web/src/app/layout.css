@@ -95,6 +95,12 @@
 .sign-secondary-nav { background:#f2f6fb; }
 .sign-secondary-inner { display:flex; min-height:56px; align-items:center; gap:56px; }
 .sign-secondary-links { display:flex; min-width:0; align-items:center; gap:56px; }
+.sign-secondary-links.is-franchise { gap:clamp(12px, 1.5vw, 24px); overflow-x:auto; scrollbar-width:none; }
+.sign-secondary-links.is-franchise .sign-secondary-link { flex:none; padding-block:8px; }
+@media (min-width:1024px) {
+  .sign-secondary-inner:has(.is-franchise) { padding-left:24px; }
+  .sign-secondary-links.is-franchise { flex:1; justify-content:safe center; }
+}
 .sign-secondary-register { display:none; }
 .sign-secondary-actions { display:none; }
 .sign-secondary-kakao { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:8px; background:#fee500; color:#191919; font-size:var(--font-header-register); font-weight:600; white-space:nowrap; cursor:pointer; }
