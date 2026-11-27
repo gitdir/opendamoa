@@ -123,8 +123,9 @@ function brandRows(mode: 'detail' | 'listing' | 'filters', target?: { id: string
       FIRST_VALUE(reporting_year) OVER brand_order AS latest_year,
       ROW_NUMBER() OVER brand_order AS display_rank
     FROM franchise_brands
+    ${comparisonNames ? sql`JOIN (${comparisonNames}) AS comparison_names
+      ON comparison_names.name_identity = CONCAT(0x01, CAST(franchise_brands.brand_nm AS BINARY))` : sql``}
     WHERE brand_mnno IS NOT NULL AND OCTET_LENGTH(brand_mnno) > 0 AND brand_nm IS NOT NULL AND OCTET_LENGTH(brand_nm) > 0
-      ${comparisonNames ? sql`AND BINARY brand_nm IN (${comparisonNames})` : sql``}
       ${target ? sql`AND (BINARY brand_nm = BINARY ${target.name} OR BINARY brand_mnno = BINARY ${target.id})` : sql``}
     WINDOW brand_order AS (PARTITION BY BINARY brand_mnno, BINARY brand_nm ORDER BY reporting_year DESC, is_visible DESC, idx)
       ${detail ? sql`, source_pair AS (PARTITION BY BINARY brand_mnno, BINARY jnghdqrtrs_mnno)` : sql``}
@@ -234,8 +235,9 @@ export class FranchiseListingRepository {
     const subindustry = kind === 'cafe' ? '커피' : kind === 'chicken' ? '치킨' : null;
     // 공시 합계 원본은 천원 단위이므로 1억 원을 100,000천원으로 비교한다.
     const budget = kind === 'under-100m' ? sql`AND c.smtn_amt BETWEEN 1 AND 100000` : sql``;
-    // 비용 자료가 있는 이름만 후보로 좁혀도 같은 이름의 과거·숨김 행은 모두 모호성 검사에 남는다.
-    const comparisonNames = sql`SELECT BINARY c.brand_nm FROM franchise_startup_costs c WHERE c.brand_nm IS NOT NULL
+    // 원본 바이트 식별 키를 한 번 중복 제거해 조인한다. 업체별로 비용 후보를 다시 읽지 않는다.
+    // 같은 이름의 과거·숨김 행도 조인에 남겨 기존 모호성 검사를 유지한다.
+    const comparisonNames = sql`SELECT DISTINCT c.brand_nm_identity AS name_identity FROM franchise_startup_costs c WHERE c.brand_nm IS NOT NULL
       ${subindustry ? sql`AND BINARY c.induty_lclas_nm = BINARY '외식' AND BINARY c.induty_mlsfc_nm = BINARY ${subindustry}` : sql``}
       ${budget}
       ${search ? sql`AND LOCATE(${search}, ${compactSearchColumn('c.brand_nm')}) > 0` : sql``}`;
