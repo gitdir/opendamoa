@@ -1,0 +1,11 @@
+# 오픈다모아
+
+> 오픈다모아는 매장 오픈을 준비하는 사람이 간판·인테리어 업체를 찾고 창업 관련 정보를 살펴볼 수 있는 한국어 서비스입니다.
+
+## 공개 페이지
+
+- [홈](https://opendamoa.com/): 지역과 업체 종류별 검색 및 업체 목록.
+- [간판 업체](https://opendamoa.com/signs): 간판 업체 및 시공 정보.
+- [인테리어 업체](https://opendamoa.com/interior): 인테리어 업체 및 시공 정보.
+- [스토리](https://opendamoa.com/boards/story): 공개 스토리 목록.
+- [프랜차이즈](https://opendamoa.com/franchise): 프랜차이즈 브랜드 정보.

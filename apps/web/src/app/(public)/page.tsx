@@ -5,13 +5,15 @@ import { HomeBusinessSearch } from '../../components/HomeBusinessSearch';
 import { RollingHero } from '../../components/RollingHero';
 import { HomeStructuredData } from '../../components/PublicStructuredData';
 import { getPublicApi, toBusiness, type ApiCategory, type BusinessPage } from '../../lib/businessApi';
+import { getSiteSettings } from '../../lib/siteSettings';
 
 export const metadata = { alternates: { canonical: '/' } };
 
-export default function Home() {
+export default async function Home() {
   const stories = getPublicApi<HomeStory[]>('/boards/story/latest').catch(() => []);
+  const settings = await getSiteSettings();
   return <main className="home-main">
-    <HomeStructuredData />
+    <HomeStructuredData settings={settings} />
     <RollingHero />
     <Suspense fallback={<>
       <BusinessSearchSkeleton />
