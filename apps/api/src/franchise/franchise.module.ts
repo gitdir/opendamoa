@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Header, Injectable, Module, NotFoundException, Param, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Injectable, Logger, Module, NotFoundException, Param, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { sql, type RawBuilder } from 'kysely';
 import { DatabaseService } from '../database/database.service';
@@ -17,6 +18,8 @@ const ordering = {
   name: sql`brand_nm ASC`,
 };
 const pageSize = 32;
+type ComparisonTiming = { connectionMs?: number; sqlMs?: number; mappingMs?: number };
+const comparisonLogger = new Logger('FranchiseComparisonTiming');
 const cafeCostOrder = {
   asc: sql`total IS NULL, total ASC`,
   desc: sql`total IS NULL, total DESC`,
@@ -223,7 +226,7 @@ const detailStatistics = sql`
 export class FranchiseListingRepository {
   constructor(private readonly database: DatabaseService) {}
 
-  async startupComparison(query: Record<string, unknown>, kind: 'cafe' | 'chicken' | 'under-100m') {
+  async startupComparison(query: Record<string, unknown>, kind: 'cafe' | 'chicken' | 'under-100m', timing?: ComparisonTiming) {
     const q = query.q ?? '';
     const sort = query.sort ?? 'asc';
     const page = query.page ?? '1';
@@ -249,7 +252,7 @@ export class FranchiseListingRepository {
       CASE WHEN s.avrg_sls_amt > 0 AND ${cost} > 0
         THEN CAST(s.avrg_sls_amt AS DECIMAL(40,16)) / NULLIF(${cost}, 0) END AS salesRatio`;
     const storeJoin = matchStatistics('s', 'franchise_store_stats', false, sql`y.year`);
-    const { rows } = await sql<{
+    const statement = sql<{
       brand_mnno: string | null; brand_nm: string | null; year: string | null; lowest: string | null;
       totalRows: number; comparable: number; page: number;
       fee: string | null; education: string | null; deposit: string | null; other: string | null; total: string | null;
@@ -292,9 +295,20 @@ export class FranchiseListingRepository {
         n.storeCount, CAST(n.annualSales AS CHAR) AS annualSales, CAST(n.salesRatio AS CHAR) AS salesRatio
       FROM display_rows n
       ORDER BY n.rowNumber
-    `.execute(this.database.db);
+    `;
+    const rows = timing ? await (async () => {
+      // 한 요청의 연결 대기와 SQL 실행을 분리한다. 연결을 잡은 동안에만 이 SQL을 실행한다.
+      const connectionStart = performance.now();
+      return this.database.db.connection().execute(async connection => {
+        timing.connectionMs = Math.round(performance.now() - connectionStart);
+        const sqlStart = performance.now();
+        try { return (await statement.execute(connection)).rows; }
+        finally { timing.sqlMs = Math.round(performance.now() - sqlStart); }
+      });
+    })() : (await statement.execute(this.database.db)).rows;
+    const mappingStart = performance.now();
     const summary = rows[0];
-    return {
+    const result = {
       year: summary.year, lowest: summary.lowest, comparable: Number(summary.comparable), page: Number(summary.page),
       totalPages: Math.ceil(Number(summary.totalRows) / pageSize),
       items: rows.flatMap(row => row.brand_mnno && row.brand_nm ? [{
@@ -303,6 +317,8 @@ export class FranchiseListingRepository {
         storeCount: row.storeCount == null ? null : Number(row.storeCount), annualSales: row.annualSales, salesRatio: row.salesRatio,
       }] : []),
     };
+    if (timing) timing.mappingMs = Math.round(performance.now() - mappingStart);
+    return result;
   }
 
   private async presentation(code: string) {
@@ -571,7 +587,17 @@ class FranchiseListingController {
   cafeCosts(@Query() query: Record<string, unknown>) { return this.repository.startupComparison(query, 'cafe'); }
 
   @Get('chicken-cost')
-  chickenCosts(@Query() query: Record<string, unknown>) { return this.repository.startupComparison(query, 'chicken'); }
+  async chickenCosts(@Query() query: Record<string, unknown>) {
+    const requestId = randomUUID();
+    const start = performance.now();
+    const timing: ComparisonTiming = {};
+    try { return await this.repository.startupComparison(query, 'chicken', timing); }
+    finally {
+      const totalMs = Math.round(performance.now() - start);
+      // 1초 이상 걸린 요청만 한 줄로 기록해 운영 로그 양을 제한한다.
+      if (totalMs >= 1000 || process.env.FRANCHISE_TIMING_ENABLED === 'true') comparisonLogger.warn(JSON.stringify({ requestId, totalMs, ...timing }));
+    }
+  }
 
   @Get('under-100m')
   under100m(@Query() query: Record<string, unknown>) { return this.repository.startupComparison(query, 'under-100m'); }
