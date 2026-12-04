@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import './login.css';
+import { PublicLoadingOverlay } from '../../../components/PublicLoadingOverlay';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const savedIdKey = 'opendamoa.savedLoginId';
@@ -88,7 +89,7 @@ export default function LoginPage() {
     finally { setSubmitting(false); }
   }
 
-  return <main className="member-login-page"><section className="member-login-card" aria-labelledby="member-login-title">
+  return <main className="member-login-page"><PublicLoadingOverlay active={submitting} /><section className="member-login-card" aria-labelledby="member-login-title">
     <div className="member-login-tabs" role="tablist" aria-label="회원 유형"><button type="button" role="tab" aria-selected={memberType === 'general'} className={memberType === 'general' ? 'is-active' : ''} onClick={() => chooseType('general')}>일반회원</button><button type="button" role="tab" aria-selected={memberType === 'business'} className={memberType === 'business' ? 'is-active' : ''} onClick={() => chooseType('business')}>사업자회원</button></div>
     <h1 id="member-login-title">{memberType === 'business' ? '사업자 로그인' : '로그인'}</h1>
     <p className="member-login-welcome">오픈다모아에 오신 것을 환영합니다.</p>

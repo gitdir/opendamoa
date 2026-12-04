@@ -3,6 +3,7 @@ import { categoryHref } from '../../../../config/publicNavigation';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { BusinessGridSkeleton } from '../../../../components/PublicSkeletons';
+import { PublicLoadingOverlay } from '../../../../components/PublicLoadingOverlay';
 import { BusinessDetailTracker } from '../../../../components/BusinessDetailTracker';
 import { BusinessDescription } from '../../../../components/BusinessDescription';
 import { BusinessDetailUtility } from '../../../../components/BusinessDetailUtility';
@@ -79,9 +80,9 @@ export default async function BusinessDetailPage({ params, searchParams }: { par
     </article>
     <section className="business-detail-section business-detail-location"><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 21s7-6.1 7-12a7 7 0 0 0-14 0c0 5.9 7 12 7 12Z" /><circle cx="12" cy="9" r="2.3" /></svg>업체 위치</h2>{address ? <><p className="business-detail-address">{address}</p><KakaoBusinessMap name={business.name} address={business.location.address} latitude={business.location.latitude} longitude={business.location.longitude} /></> : <p className="business-detail-muted">등록된 주소가 없습니다.</p>}</section>
     {portfolioCategory && <PortfolioThumbnailGallery id="business-portfolios" heading={`${business.name} 포트폴리오`} category={portfolioCategory} items={portfolios} />}
-    <Suspense fallback={<section className="business-detail-list" aria-label="업체 목록">
+    <Suspense fallback={<><section className="business-detail-list" aria-label="업체 목록">
       <h2 className="business-section-title">업체 목록</h2><BusinessGridSkeleton />
-    </section>}>
+    </section><PublicLoadingOverlay /></>}>
       <RelatedBusinesses code={code} context={listContext} data={listData} />
     </Suspense>
   </main>;

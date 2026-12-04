@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { PublicLoadingOverlay } from '../../../components/PublicLoadingOverlay';
 import { Pagination } from '../../../components/Pagination';
 import { getPublicApi } from '../../../lib/businessApi';
 import { formatNumber, won } from './money';
@@ -54,7 +55,7 @@ export async function StartupCostComparison({ searchParams, comparison }: Compar
       <label>정렬<select name="sort" defaultValue={sort}>{Object.entries(sorts).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <button type="submit">검색</button>
     </form>
-    <Suspense fallback={<p role="status">창업비용 자료를 불러오는 중입니다.</p>} key={`results:${params}`}>
+    <Suspense fallback={<><p role="status">창업비용 자료를 불러오는 중입니다.</p><PublicLoadingOverlay /></>} key={`results:${params}`}>
       <ComparisonResults data={data} pathname={pathname} q={q} sort={sort} />
     </Suspense>
   </main>;

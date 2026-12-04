@@ -10,6 +10,7 @@ import '../../login/login.css';
 import '../signup.css';
 import './business.css';
 import { SignupTabs } from '../SignupTabs';
+import { PublicLoadingOverlay } from '../../../../components/PublicLoadingOverlay';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const idPattern = /^[a-z][a-z0-9_]{3,39}$/;
@@ -116,7 +117,7 @@ export default function BusinessSignupPage() {
     catch (cause) { const message = cause instanceof Error ? cause.message : '신청에 실패했습니다.'; setError(message); showAlert(message, 'business-loginId'); }
     finally { submittingRef.current = false; setSubmitting(false); }
   }
-  return <main className="member-login-page signup-page"><section className="member-login-card signup-card business-signup-card"><SignupTabs selected="business" /><h1>사업자회원 가입</h1><p className="member-login-welcome">사업자 정보를 등록하고 관리자 승인 후 업체를 관리할 수 있습니다.</p>
+  return <main className="member-login-page signup-page"><PublicLoadingOverlay active={submitting} /><section className="member-login-card signup-card business-signup-card"><SignupTabs selected="business" /><h1>사업자회원 가입</h1><p className="member-login-welcome">사업자 정보를 등록하고 관리자 승인 후 업체를 관리할 수 있습니다.</p>
     <section className="business-signup-benefits" aria-labelledby="business-signup-benefits-title"><div className="business-signup-benefits-heading"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="9" width="16" height="12" rx="1"/><path d="M3 9h18M12 9v12M12 9H8a3 3 0 1 1 3-3c0 1.5 1 3 1 3Zm0 0h4a3 3 0 1 0-3-3c0 1.5-1 3-1 3Z"/></svg><div><h2 id="business-signup-benefits-title">가입 혜택</h2><p>사업자회원으로 가입하시면 다음과 같은 혜택을 이용하실 수 있습니다.</p></div></div><div className="business-signup-benefits-grid">{signupBenefits.map(benefit => <div className="business-signup-benefit" key={benefit.title}><span className="business-signup-benefit-icon"><BenefitIcon kind={benefit.icon}/></span><div><strong>{benefit.title}</strong><p>{benefit.description}</p></div></div>)}</div></section>
     <form className="business-signup-form" onSubmit={submit} noValidate><h2>계정 정보</h2><div className="business-signup-id">{field('loginId','아이디')}<button type="button" disabled={checkingId} onClick={checkId}>{checkingId ? '확인 중' : '중복확인'}</button></div>{idMessage && <SignupFeedback className="business-signup-hint" status={idStatus}>{idMessage}</SignupFeedback>}
       {field('password','비밀번호 (8~20자)','password')}{field('confirmPassword','비밀번호 확인','password')}{form.confirmPassword && !fieldErrors.confirmPassword && <SignupFeedback className="business-signup-hint" status={form.password === form.confirmPassword ? 'success' : 'error'}>{form.password === form.confirmPassword ? '비밀번호가 일치합니다.' : '비밀번호가 일치하지 않습니다.'}</SignupFeedback>}{field('displayName','닉네임')}<SignupEmailVerification id="business-signup-email" email={form.email} onEmailChange={value => { setForm(v => ({ ...v, email:value })); clearField('email'); }} onVerifiedChange={value => { setEmailVerified(value); if (value) clearField('email'); }} purpose="business" error={fieldErrors.email} />

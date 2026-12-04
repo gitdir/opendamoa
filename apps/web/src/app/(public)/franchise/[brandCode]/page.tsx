@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache, Suspense, type ReactNode } from 'react';
 import { FranchiseListSkeleton } from '../../../../components/PublicSkeletons';
+import { PublicLoadingOverlay } from '../../../../components/PublicLoadingOverlay';
 import { getPublicApi, phoneHref, PublicApiError, websiteHref } from '../../../../lib/businessApi';
 import { FranchiseList, FranchiseStatisticsDisclaimer, safeFranchiseLogoUrl, type FranchiseQuery } from '../franchise-list';
 import { formatNumber, won } from '../money';
@@ -220,7 +221,7 @@ export default async function FranchiseDetailPage({ params, searchParams }: Prop
         </FranchiseStatisticsDisclaimer>
       </div>
     </aside>
-    <Suspense fallback={<FranchiseListSkeleton />}>
+    <Suspense fallback={<><FranchiseListSkeleton /><PublicLoadingOverlay /></>}>
       <FranchiseList query={query} currentCode={brand.code} />
     </Suspense>
   </main></FranchiseAdminDetails>;

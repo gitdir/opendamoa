@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState, useTransition, type FormEvent } from 'react';
+import { PublicLoadingOverlay } from './PublicLoadingOverlay';
 import { businessTypes, districtsByRegion, type MatchSelection } from '../data/matching';
 
 function StorefrontIcon() {
@@ -16,6 +17,7 @@ function StorefrontIcon() {
 
 export function MatchPanel({ initial }: { initial?: Partial<MatchSelection> }) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [businessType, setBusinessType] = useState(initial?.businessType ?? '');
   const [region, setRegion] = useState(initial?.region ?? '');
   const [district, setDistrict] = useState(initial?.district ?? '');
@@ -27,9 +29,9 @@ export function MatchPanel({ initial }: { initial?: Partial<MatchSelection> }) {
     setSubmitted(true);
     if (!businessType || !region) return;
     const query = new URLSearchParams({ businessType, region, district, openType });
-    router.push(`/match?${query.toString()}`);
+    startTransition(() => router.push(`/match?${query.toString()}`));
   }
-  return <form onSubmit={search} className="match-panel">
+  return <form onSubmit={search} className="match-panel"><PublicLoadingOverlay active={isPending} />
     <div className="match-intro"><StorefrontIcon /><div className="match-intro-copy"><h2 className="match-title">내 가게에 맞는 업체 찾기</h2><p className="match-subtitle">업종, 지역, 오픈 형태를 선택하면 필요한 업체만<br className="match-desktop-break" /> 빠르게 보여드립니다.</p></div></div>
     <div className="match-industry"><label htmlFor="match-type" className="match-label">▣ 업종</label><select id="match-type" value={businessType} onChange={e => setBusinessType(e.target.value)} className={field}><option value="">업종을 선택하세요</option>{businessTypes.map(type => <option key={type}>{type}</option>)}</select>{submitted && !businessType && <p className="match-error">업종을 선택해 주세요.</p>}</div>
     <div className="match-region"><label htmlFor="match-region" className="match-label">♧ 지역</label><div className="match-region-fields"><select id="match-region" value={region} onChange={e => { setRegion(e.target.value); setDistrict(''); }} className={field}><option value="">시/도 선택</option>{Object.keys(districtsByRegion).map(item => <option key={item}>{item}</option>)}</select><select aria-label="시/군/구" value={district} onChange={e => setDistrict(e.target.value)} disabled={!region} className={field}><option value="">전체</option>{(districtsByRegion[region] ?? []).map(item => <option key={item}>{item}</option>)}</select></div>{submitted && !region && <p className="match-error">지역을 선택해 주세요.</p>}</div>

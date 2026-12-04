@@ -2,6 +2,7 @@ import { BusinessCard } from './BusinessCard';
 import { Pagination } from './Pagination';
 import { Suspense } from 'react';
 import { BusinessGridSkeleton } from './PublicSkeletons';
+import { PublicLoadingOverlay } from './PublicLoadingOverlay';
 import { getPublicApi, toBusiness, type BusinessPage } from '../lib/businessApi';
 import { businessListContext } from '../lib/businessListContext';
 import { SignFilterForm, type BusinessFilterRegion } from './SignFilterForm';
@@ -21,7 +22,7 @@ export async function CategoryBusinessList({ code, name, pathname, page, filters
       <p className="signs-page-intro">등록된 인테리어 업체를 이름, 키워드, 지역으로 찾아보세요.</p>
       <SignFilterForm key={JSON.stringify([keyword, region, district])} action={pathname} label="인테리어 업체 검색" keyword={keyword} initialRegion={region} initialDistrict={district} regions={regions} />
     </>}
-    {page === 1 ? <Suspense fallback={<BusinessGridSkeleton gridClass="signs-grid" />}>{results}</Suspense> : results}
+    {page === 1 ? <Suspense fallback={<><BusinessGridSkeleton gridClass="signs-grid" /><PublicLoadingOverlay /></>}>{results}</Suspense> : results}
   </main>;
 }
 

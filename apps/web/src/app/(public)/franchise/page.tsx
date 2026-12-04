@@ -1,5 +1,6 @@
 ﻿import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { PublicLoadingOverlay } from '../../../components/PublicLoadingOverlay';
 import { FranchiseListSkeleton } from '../../../components/PublicSkeletons';
 import { FranchiseList, pageNumber, type FranchiseQuery } from './franchise-list';
 
@@ -26,6 +27,6 @@ export default async function FranchisePage({ searchParams }: Props) {
   return <main className="franchise-page">
     <h1>{title}</h1>
     <p className="franchise-intro">업종과 가맹점 규모로 브랜드를 찾아보고 공개된 창업비용과 매출을 비교하세요.</p>
-    {Object.keys(query).length ? listing : <Suspense fallback={<FranchiseListSkeleton />}>{listing}</Suspense>}
+    <Suspense key={JSON.stringify(query)} fallback={<><FranchiseListSkeleton /><PublicLoadingOverlay /></>}>{listing}</Suspense>
   </main>;
 }

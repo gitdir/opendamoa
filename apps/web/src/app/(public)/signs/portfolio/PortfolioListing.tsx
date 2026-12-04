@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { Skeleton, SkeletonRegion } from '../../../../components/Skeleton';
 import { BusinessSearchSkeleton } from '../../../../components/PublicSkeletons';
+import { PublicLoadingOverlay } from '../../../../components/PublicLoadingOverlay';
 import { Pagination } from '../../../../components/Pagination';
 import { getPublicApi, safeImageUrl } from '../../../../lib/businessApi';
 import { PortfolioFilterForm, type PortfolioRegion, type PortfolioStyleOption } from './PortfolioFilterForm';
@@ -30,6 +31,7 @@ export async function PortfolioListing({searchParams,category}:{searchParams:Pro
         <div className="portfolio-card-body skeleton-lines"><Skeleton /><Skeleton className="skeleton-short" /></div>
       </div>)}</div>
     </SkeletonRegion>
+    <PublicLoadingOverlay />
   </main>}>{listing}</Suspense>;
 }
 

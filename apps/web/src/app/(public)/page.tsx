@@ -1,6 +1,7 @@
 import { Fragment, Suspense } from 'react';
 import { BusinessSection } from '../../components/BusinessSection';
 import { BusinessGridSkeleton, BusinessSearchSkeleton } from '../../components/PublicSkeletons';
+import { PublicLoadingOverlay } from '../../components/PublicLoadingOverlay';
 import { HomeBusinessSearch } from '../../components/HomeBusinessSearch';
 import { RollingHero } from '../../components/RollingHero';
 import { HomeStructuredData } from '../../components/PublicStructuredData';
@@ -18,6 +19,7 @@ export default async function Home() {
     <Suspense fallback={<>
       <BusinessSearchSkeleton />
       <BusinessGridSkeleton />
+      <PublicLoadingOverlay />
     </>}>
       <HomeDirectory stories={stories} />
     </Suspense>

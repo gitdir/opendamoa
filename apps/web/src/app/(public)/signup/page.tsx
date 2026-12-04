@@ -1,4 +1,5 @@
 'use client';
+import { PublicLoadingOverlay } from '../../../components/PublicLoadingOverlay';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -131,7 +132,7 @@ export default function SignupPage() {
     finally { submittingRef.current = false; setSubmitting(false); }
   }
 
-  return <main className="member-login-page signup-page"><section className="member-login-card signup-card" aria-labelledby="signup-title">
+  return <main className="member-login-page signup-page"><PublicLoadingOverlay active={submitting} /><section className="member-login-card signup-card" aria-labelledby="signup-title">
     <SignupTabs selected="general" />
     <h1 id="signup-title">회원가입</h1>
     <p className="member-login-welcome">오픈다모아의 다양한 정보를 이용하려면<br />회원가입 후 시작하세요.</p>

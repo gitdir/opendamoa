@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState, useTransition, type FormEvent } from 'react';
+import { PublicLoadingOverlay } from './PublicLoadingOverlay';
 
 type Category = { code: string; name: string };
 type Region = { code: string; name: string; displayName: string; districts: string[] };
@@ -14,6 +15,7 @@ function CategoryIcon() { return <svg aria-hidden="true" viewBox="0 0 24 24" fil
 
 export function HomeBusinessSearch({ categories, regions, initialValues }: { categories: Category[]; regions: Region[]; initialValues?: InitialValues }) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [keyword, setKeyword] = useState(initialValues?.keyword ?? '');
   const [regionCode, setRegionCode] = useState(() => regions.find(item => item.name === initialValues?.region || item.code === initialValues?.region)?.code ?? '');
   const [district, setDistrict] = useState(initialValues?.district ?? '');
@@ -28,10 +30,10 @@ export function HomeBusinessSearch({ categories, regions, initialValues }: { cat
     if (region) params.set('region', region.name);
     if (district) params.set('district', district);
     selected.forEach(code => params.append('category', code));
-    router.push(`/search${params.size ? `?${params.toString()}` : ''}`);
+    startTransition(() => router.push(`/search${params.size ? `?${params.toString()}` : ''}`));
   }
 
-  return <section className="home-search-panel home-business-search" aria-label="업체 검색">
+  return <section className="home-search-panel home-business-search" aria-label="업체 검색"><PublicLoadingOverlay active={isPending} />
     <div className="home-search-intro"><span className="home-search-store"><StoreIcon /></span><div><h2>원하는 업체 찾기</h2><p>키워드, 지역, 업체 종류로 원하는 업체를 빠르게 찾아보세요.</p></div></div>
     <form className="home-search-form" onSubmit={submit}>
       <div className="home-search-main-row">

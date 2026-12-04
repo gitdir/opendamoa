@@ -2,6 +2,7 @@ import { BusinessCard } from '../../../components/BusinessCard';
 import { Pagination } from '../../../components/Pagination';
 import { Suspense } from 'react';
 import { BusinessGridSkeleton, BusinessSearchSkeleton } from '../../../components/PublicSkeletons';
+import { PublicLoadingOverlay } from '../../../components/PublicLoadingOverlay';
 import { SignFilterForm } from '../../../components/SignFilterForm';
 import { BreadcrumbStructuredData } from '../../../components/PublicStructuredData';
 import { redirect } from 'next/navigation';
@@ -36,6 +37,7 @@ export default async function SignBusinessesPage({ searchParams }: { searchParam
     <p className="signs-page-intro">등록된 간판업체를 이름, 제작 종류, 지역으로 찾아보세요.</p>
     <BusinessSearchSkeleton signs />
     <BusinessGridSkeleton gridClass="signs-grid" />
+    <PublicLoadingOverlay />
   </main>}>{directory}</Suspense>;
 }
 

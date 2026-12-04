@@ -8,6 +8,7 @@ import { PaidBusinessModal } from '../partner/PaidBusinessModal';
 import { PortfolioManagement } from './PortfolioManagement';
 import { SignupEmailVerification } from '../../../components/SignupEmailVerification';
 import './mypage.css';
+import { PublicLoadingOverlay } from '../../../components/PublicLoadingOverlay';
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 type Section = 'profile' | 'security' | 'social' | 'businesses' | 'portfolio' | 'applications' | 'withdrawal';
@@ -170,6 +171,7 @@ function MyPageContent() {
 
   return <main className="mypage">
     <header className="mypage-heading"><h1>마이페이지</h1><p>내 계정 정보와 사업자회원 승인 현황, 업체 관리 정보를 확인할 수 있습니다.</p></header>
+    {loading && <PublicLoadingOverlay />}
     {loading ? <p className="mypage-state" role="status">회원정보를 불러오는 중입니다.</p> : !profile ? <p className="mypage-state" role="alert">{error}</p> : <div className="mypage-layout">
       <aside className="mypage-sidebar">
         <div className="mypage-member"><span className="mypage-avatar"><Icon name="user" /></span><strong>{profile.displayName}</strong><span>{profile.memberType === 'business' ? '사업자회원' : '일반회원'} · 반갑습니다!</span></div>
@@ -224,5 +226,5 @@ function MyPageContent() {
 }
 
 export default function MyPage() {
-  return <Suspense fallback={<main className="mypage"><p className="mypage-state" role="status">회원정보를 불러오는 중입니다.</p></main>}><MyPageContent /></Suspense>;
+  return <Suspense fallback={<main className="mypage"><p className="mypage-state" role="status">회원정보를 불러오는 중입니다.</p><PublicLoadingOverlay /></main>}><MyPageContent /></Suspense>;
 }
