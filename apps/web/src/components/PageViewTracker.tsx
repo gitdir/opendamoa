@@ -11,6 +11,10 @@ export function PageViewTracker() {
   const route = `${pathname}?${search.toString()}`;
 
   useEffect(() => {
+    // 관리자 경로와 공개 통계 대상이 아닌 경로는 요청 자체를 보내지 않는다.
+    if (!(new Set(['/', '/match', '/search', '/signs', '/signs/portfolio', '/pos', '/privacy', '/terms', '/websites', '/stories']).has(pathname)
+      || /^\/business\/[A-Za-z0-9]{12}$/.test(pathname)
+      || /^\/(?:pages|boards|categories)\/[a-z0-9][a-z0-9-]{0,79}(?:\/[a-z0-9][a-z0-9-]{0,79})?$/.test(pathname))) return;
     // 같은 렌더링 경로의 중복 Effect는 건너뛰고, 실제 경로·검색조건 변경과 새로고침은 기록한다.
     if (lastNavigation.current === route) return;
     lastNavigation.current = route;

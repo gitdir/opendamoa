@@ -70,7 +70,7 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
       window.removeEventListener('pageshow', restoreAccount);
       window.removeEventListener('opendamoa:login-succeeded', loginSucceeded);
     };
-  }, [pathname]);
+  }, []);
   async function logout() {
     if (loggingOut) return;
     setLoggingOut(true); setLogoutError('');
