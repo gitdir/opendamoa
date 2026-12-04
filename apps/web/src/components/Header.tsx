@@ -25,6 +25,7 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
   // function closeSearch() { setSearchOpen(false); requestAnimationFrame(() => searchTrigger.current?.focus()); }
   function closeMenu(restoreFocus = true) { setOpen(false); if (restoreFocus) requestAnimationFrame(() => menuTrigger.current?.focus()); }
   const registrationChecking = useRef(false);
+  const confirmedAccount = useRef<Member | null | undefined>(undefined);
   useEffect(() => {
     let active = true;
     let requestVersion = 0;
@@ -33,10 +34,11 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
       const current = () => active && version === requestVersion;
       try {
         const response = await fetch(`${api}/account/auth/me`, { credentials: 'include', cache: 'no-store' });
-        if (!response.ok) { if (current()) { setAccount(response.status === 401 ? null : undefined); setSessionError(response.status !== 401); } return; }
+        if (!response.ok) { if (current()) { confirmedAccount.current = response.status === 401 ? null : undefined; setAccount(confirmedAccount.current); setSessionError(response.status !== 401); } return; }
         const member = await response.json() as Omit<Member, 'canManage'>;
         if (!current()) return;
-        setAccount({ ...member, canManage: member.roleCode === 'admin' });
+        confirmedAccount.current = { ...member, canManage: member.roleCode === 'admin' };
+        setAccount(confirmedAccount.current);
         setSessionError(false);
         // 확인된 관리자 세션에서만 공개 푸터의 관리자 통계를 요청한다.
         window.dispatchEvent(new CustomEvent('opendamoa:admin-session', { detail: member.roleCode === 'admin' }));
@@ -57,19 +59,22 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
       if (!member || (member.loginId !== null && typeof member.loginId !== 'string') || typeof member.displayName !== 'string') return;
       // 로그인 API가 확정한 계정을 즉시 표시하고, 이전 세션 조회 응답은 무시합니다.
       requestVersion++;
-      setAccount({ ...member, roleCode: member.roleCode ?? (member.memberType === 'business' ? 'partner' : 'user'), canManage: false });
+      confirmedAccount.current = { ...member, roleCode: member.roleCode ?? (member.memberType === 'business' ? 'partner' : 'user'), canManage: false };
+      setAccount(confirmedAccount.current);
       setSessionError(false);
       window.dispatchEvent(new CustomEvent('opendamoa:admin-session', { detail: member.roleCode === 'admin' }));
       void loadAccount();
     }
     void loadAccount();
     const restoreAccount = (event: PageTransitionEvent) => { if (event.persisted) void loadAccount(); };
-    window.addEventListener('focus', loadAccount);
+    // 확인된 비로그인 상태의 포커스 복귀는 401을 반복시키지 않는다. 로그인 세션은 계속 재검사한다.
+    const checkOnFocus = () => { if (confirmedAccount.current !== null) void loadAccount(); };
+    window.addEventListener('focus', checkOnFocus);
     window.addEventListener('pageshow', restoreAccount);
     window.addEventListener('opendamoa:login-succeeded', loginSucceeded);
     return () => {
       active = false;
-      window.removeEventListener('focus', loadAccount);
+      window.removeEventListener('focus', checkOnFocus);
       window.removeEventListener('pageshow', restoreAccount);
       window.removeEventListener('opendamoa:login-succeeded', loginSucceeded);
     };
@@ -80,7 +85,7 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
     try {
       const response = await fetch(`${api}/account/auth/logout`, { method: 'POST', credentials: 'include' });
       if (!response.ok) throw new Error();
-      setAccount(null); setAccountOpen(false); setOpen(false); window.dispatchEvent(new CustomEvent('opendamoa:admin-session', { detail: false })); window.location.assign('/');
+      confirmedAccount.current = null; setAccount(null); setAccountOpen(false); setOpen(false); window.dispatchEvent(new CustomEvent('opendamoa:admin-session', { detail: false })); window.location.assign('/');
     } catch { setLogoutError('로그아웃하지 못했습니다. 다시 시도해 주세요.'); }
     finally { setLoggingOut(false); }
   }
