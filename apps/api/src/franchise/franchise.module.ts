@@ -252,6 +252,34 @@ export class FranchiseListingRepository {
       CASE WHEN s.avrg_sls_amt > 0 AND ${cost} > 0
         THEN CAST(s.avrg_sls_amt AS DECIMAL(40,16)) / NULLIF(${cost}, 0) END AS salesRatio`;
     const storeJoin = matchStatistics('s', 'franchise_store_stats', false, sql`y.year`);
+    // 전체 업종을 보는 1억 이하 조회는 MariaDB에서 윈도 집계가 약 10초로 급증한다.
+    // 치킨·카페는 검증된 단일 패스를 유지하고, 1억 이하만 별도 요약으로 페이지를 계산한다.
+    const comparisonWindow = kind === 'under-100m' ? sql`
+      numbered AS (
+        SELECT matched.*, ROW_NUMBER() OVER (ORDER BY ${cafeCostOrder[sort as keyof typeof cafeCostOrder]}, brand_nm, idx) AS rowNumber FROM matched
+      ), summary AS (
+        SELECT COUNT(*) AS totalRows, COUNT(total) AS comparable, MIN(total) AS lowest,
+          LEAST(${Number(page)}, GREATEST(1, CEIL(COUNT(*) / ${pageSize}))) AS page FROM matched
+      ), selected AS (
+        SELECT n.*, y.year, s.lowest, s.totalRows, s.comparable, s.page
+        FROM source_year y CROSS JOIN summary s LEFT JOIN numbered n
+          ON n.rowNumber > (s.page - 1) * ${pageSize} AND n.rowNumber <= s.page * ${pageSize}
+        ${needsStoreSort ? sql`` : sql`LIMIT ${pageSize}`}
+      )` : sql`
+      numbered AS (
+        SELECT matched.*, ROW_NUMBER() OVER (ORDER BY ${cafeCostOrder[sort as keyof typeof cafeCostOrder]}, brand_nm, idx) AS rowNumber,
+          COUNT(*) OVER () AS _totalRows, COUNT(total) OVER () AS _comparable, MIN(total) OVER () AS _lowest
+        FROM matched
+      ), selected AS (
+        -- 빈 결과에도 source_year의 한 행을 남겨 기존 0건 요약과 마지막 페이지 보정을 유지한다.
+        SELECT n.*, y.year, n._lowest AS lowest, COALESCE(n._totalRows, 0) AS totalRows,
+          COALESCE(n._comparable, 0) AS comparable,
+          LEAST(${Number(page)}, GREATEST(1, CEIL(COALESCE(n._totalRows, 0) / ${pageSize}))) AS page
+        FROM source_year y LEFT JOIN numbered n
+          ON n.rowNumber > (LEAST(${Number(page)}, GREATEST(1, CEIL(n._totalRows / ${pageSize}))) - 1) * ${pageSize}
+          AND n.rowNumber <= LEAST(${Number(page)}, GREATEST(1, CEIL(n._totalRows / ${pageSize}))) * ${pageSize}
+        ${needsStoreSort ? sql`` : sql`LIMIT ${pageSize}`}
+      )`;
     const statement = sql<{
       brand_mnno: string | null; brand_nm: string | null; year: string | null; lowest: string | null;
       totalRows: number; comparable: number; page: number;
@@ -273,21 +301,7 @@ export class FranchiseListingRepository {
           ${subindustry ? sql`AND BINARY v.induty_lclas_nm = BINARY '외식' AND BINARY v.induty_mlsfc_nm = BINARY ${subindustry}` : sql``}
           ${budget}
           ${search ? sql`AND LOCATE(${search}, ${compactSearchColumn('v.brand_nm')}) > 0` : sql``}
-      ), numbered AS (
-        -- MariaDB는 matched를 COUNT와 페이지 선택에서 각각 물질화하므로 집계를 같은 윈도 결과에 싣는다.
-        SELECT matched.*, ROW_NUMBER() OVER (ORDER BY ${cafeCostOrder[sort as keyof typeof cafeCostOrder]}, brand_nm, idx) AS rowNumber,
-          COUNT(*) OVER () AS _totalRows, COUNT(total) OVER () AS _comparable, MIN(total) OVER () AS _lowest
-        FROM matched
-      ), selected AS (
-        -- 빈 결과에도 source_year의 한 행을 남겨 기존 0건 요약과 마지막 페이지 보정을 유지한다.
-        SELECT n.*, y.year, n._lowest AS lowest, COALESCE(n._totalRows, 0) AS totalRows,
-          COALESCE(n._comparable, 0) AS comparable,
-          LEAST(${Number(page)}, GREATEST(1, CEIL(COALESCE(n._totalRows, 0) / ${pageSize}))) AS page
-        FROM source_year y LEFT JOIN numbered n
-          ON n.rowNumber > (LEAST(${Number(page)}, GREATEST(1, CEIL(n._totalRows / ${pageSize}))) - 1) * ${pageSize}
-          AND n.rowNumber <= LEAST(${Number(page)}, GREATEST(1, CEIL(n._totalRows / ${pageSize}))) * ${pageSize}
-        ${needsStoreSort ? sql`` : sql`LIMIT ${pageSize}`}
-      ), display_rows AS (
+      ), ${comparisonWindow}, display_rows AS (
         SELECT v.* ${needsStoreSort ? sql`` : sql`, ${storeFields(sql`v.total`)}`}
         FROM selected v
         ${needsStoreSort ? sql`` : sql`CROSS JOIN source_year y ${storeJoin}`}
