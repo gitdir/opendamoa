@@ -13,17 +13,17 @@ export function Footer({ settings, navigation }: { settings: PublicSiteSettings;
   const [stats, setStats] = useState<SiteStats | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    async function loadAdminStats() {
+    async function loadAdminStats(event: Event) {
+      if (!(event as CustomEvent<boolean>).detail) { setIsAdmin(false); setStats(null); return; }
       try {
-        const session = await fetch(`${api}/admin/auth/me`, { credentials: 'include', signal: controller.signal });
-        if (!session.ok || controller.signal.aborted) return;
-        setIsAdmin(true);
+        // 헤더가 서버에서 관리자 역할을 확인한 뒤에만 통계를 요청한다.
         const response = await fetch(`${api}/admin/site-stats`, { credentials: 'include', signal: controller.signal });
-        if (response.ok && !controller.signal.aborted) setStats(await response.json() as SiteStats);
+        if (response.ok && !controller.signal.aborted) { setIsAdmin(true); setStats(await response.json() as SiteStats); }
       } catch { /* 연결 오류 시 관리자 정보와 통계를 표시하지 않는다. */ }
     }
-    void loadAdminStats();
-    return () => controller.abort();
+    const onAdminSession = (event: Event) => { void loadAdminStats(event); };
+    window.addEventListener('opendamoa:admin-session', onAdminSession);
+    return () => { controller.abort(); window.removeEventListener('opendamoa:admin-session', onAdminSession); };
   }, []);
 
   return <footer className="site-footer">

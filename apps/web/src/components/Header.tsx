@@ -38,6 +38,8 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
         if (!current()) return;
         setAccount({ ...member, canManage: member.roleCode === 'admin' });
         setSessionError(false);
+        // 확인된 관리자 세션에서만 공개 푸터의 관리자 통계를 요청한다.
+        window.dispatchEvent(new CustomEvent('opendamoa:admin-session', { detail: member.roleCode === 'admin' }));
         // 업체 관리 링크는 계정 유형만으로 표시하지 않고 서버의 실제 관리 가능 목록으로 확인한다.
         if (member.memberType === 'business' || member.memberType === 'general') {
           try {
@@ -57,6 +59,7 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
       requestVersion++;
       setAccount({ ...member, roleCode: member.roleCode ?? (member.memberType === 'business' ? 'partner' : 'user'), canManage: false });
       setSessionError(false);
+      window.dispatchEvent(new CustomEvent('opendamoa:admin-session', { detail: member.roleCode === 'admin' }));
       void loadAccount();
     }
     void loadAccount();
@@ -77,7 +80,7 @@ export function Header({ navigation }: { navigation: NavigationItem[] }) {
     try {
       const response = await fetch(`${api}/account/auth/logout`, { method: 'POST', credentials: 'include' });
       if (!response.ok) throw new Error();
-      setAccount(null); setAccountOpen(false); setOpen(false); window.location.assign('/');
+      setAccount(null); setAccountOpen(false); setOpen(false); window.dispatchEvent(new CustomEvent('opendamoa:admin-session', { detail: false })); window.location.assign('/');
     } catch { setLogoutError('로그아웃하지 못했습니다. 다시 시도해 주세요.'); }
     finally { setLoggingOut(false); }
   }
