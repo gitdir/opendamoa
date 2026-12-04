@@ -274,15 +274,18 @@ export class FranchiseListingRepository {
           ${budget}
           ${search ? sql`AND LOCATE(${search}, ${compactSearchColumn('v.brand_nm')}) > 0` : sql``}
       ), numbered AS (
-        SELECT matched.*, ROW_NUMBER() OVER (ORDER BY ${cafeCostOrder[sort as keyof typeof cafeCostOrder]}, brand_nm, idx) AS rowNumber
+        -- MariaDB는 matched를 COUNT와 페이지 선택에서 각각 물질화하므로 집계를 같은 윈도 결과에 싣는다.
+        SELECT matched.*, ROW_NUMBER() OVER (ORDER BY ${cafeCostOrder[sort as keyof typeof cafeCostOrder]}, brand_nm, idx) AS rowNumber,
+          COUNT(*) OVER () AS _totalRows, COUNT(total) OVER () AS _comparable, MIN(total) OVER () AS _lowest
         FROM matched
-      ), summary AS (
-        SELECT COUNT(*) AS totalRows, COUNT(total) AS comparable, MIN(total) AS lowest,
-          LEAST(${Number(page)}, GREATEST(1, CEIL(COUNT(*) / ${pageSize}))) AS page FROM matched
       ), selected AS (
-        SELECT n.*, y.year, s.lowest, s.totalRows, s.comparable, s.page
-        FROM source_year y CROSS JOIN summary s LEFT JOIN numbered n
-          ON n.rowNumber > (s.page - 1) * ${pageSize} AND n.rowNumber <= s.page * ${pageSize}
+        -- 빈 결과에도 source_year의 한 행을 남겨 기존 0건 요약과 마지막 페이지 보정을 유지한다.
+        SELECT n.*, y.year, n._lowest AS lowest, COALESCE(n._totalRows, 0) AS totalRows,
+          COALESCE(n._comparable, 0) AS comparable,
+          LEAST(${Number(page)}, GREATEST(1, CEIL(COALESCE(n._totalRows, 0) / ${pageSize}))) AS page
+        FROM source_year y LEFT JOIN numbered n
+          ON n.rowNumber > (LEAST(${Number(page)}, GREATEST(1, CEIL(n._totalRows / ${pageSize}))) - 1) * ${pageSize}
+          AND n.rowNumber <= LEAST(${Number(page)}, GREATEST(1, CEIL(n._totalRows / ${pageSize}))) * ${pageSize}
         ${needsStoreSort ? sql`` : sql`LIMIT ${pageSize}`}
       ), display_rows AS (
         SELECT v.* ${needsStoreSort ? sql`` : sql`, ${storeFields(sql`v.total`)}`}
