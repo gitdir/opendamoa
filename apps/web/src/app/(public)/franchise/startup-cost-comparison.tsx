@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { PublicLoadingOverlay } from '../../../components/PublicLoadingOverlay';
 import { Pagination } from '../../../components/Pagination';
-import { getPublicApi } from '../../../lib/businessApi';
+import { getPublicApi, PublicApiError } from '../../../lib/businessApi';
 import { formatNumber, won } from './money';
 import './franchise.css';
 import './startup-cost-comparison.css';
@@ -42,7 +42,13 @@ export async function StartupCostComparison({ searchParams, comparison }: Compar
   const sort = typeof raw.sort === 'string' && Object.hasOwn(sorts, raw.sort) ? raw.sort : 'asc';
   const page = typeof raw.page === 'string' && /^[1-9]\d{0,5}$/.test(raw.page) ? raw.page : '1';
   const params = new URLSearchParams({ q, sort, page });
-  const data = getPublicApi<Result>(`${pathname}?${params}`).catch(() => null);
+  const data = getPublicApi<Result>(`${pathname}?${params}`).catch((error: unknown) => {
+    // 사용자 문구는 유지하되, 서버 로그에서는 HTTP 오류와 연결·시간 초과를 구분한다.
+    const reason = error instanceof PublicApiError ? `HTTP ${error.status}`
+      : error instanceof Error ? error.name : 'unknown';
+    console.error(`창업비용 API 조회 실패: ${pathname} (${reason})`);
+    return null;
+  });
 
   return <main className="franchise-page cafe-cost">
     <h1>{title}</h1>
