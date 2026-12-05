@@ -31,7 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
     twitter: { card: 'summary_large_image', title: settings.ogTitle || settings.defaultTitle, description: settings.ogDescription || settings.description, ...(image ? { images: [image] } : {}) },
     manifest: '/manifest.webmanifest',
     icons: {
-      ...(settings.faviconUrl ? { icon: [{ url: settings.faviconUrl }] } : {}),
+      icon: [{ url: settings.faviconUrl || '/icon.svg' }],
       ...((settings.appleTouchIconUrl || settings.faviconUrl?.endsWith('.png')) ? { apple: [{ url: settings.appleTouchIconUrl || settings.faviconUrl! }] } : {}),
     },
     other: Object.fromEntries(settings.extraMeta.map(item => [item.name, item.content])),
