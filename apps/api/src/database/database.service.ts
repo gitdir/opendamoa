@@ -17,6 +17,9 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
       database: this.config.getOrThrow<string>('DB_NAME'),
       waitForConnections: true,
       connectionLimit: 10,
+      // 운영 DB의 20초 유휴 연결 제한보다 먼저 정리해 종료된 연결의 재사용 가능성을 줄인다.
+      idleTimeout: 10000,
+      maxIdle: 5,
     });
     this.db = new Kysely({ dialect: new MysqlDialect({ pool }) });
   }
